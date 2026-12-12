@@ -8,7 +8,7 @@ presses a turn handle when it has moved.
 Everything is deterministic: rules from python-chess, moves from Stockfish at a fixed depth, and plain picture arithmetic for
 seeing. No language model or other learned model is involved.
 
-![The board as rendered from the model](docs/images/chess_board_render.png)
+![The robot with board and basket, rendered from the LDraw model (two views)](docs/images/chess_board_render.png)
 
 ## How a game goes
 
