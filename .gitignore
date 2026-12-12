@@ -1,0 +1,26 @@
+# keys and secrets never belong here
+chess_robot_pi*
+*.pem
+id_rsa*
+id_ed25519*
+.env
+
+# state the robot writes while it runs (lives in ~/chessbot on the Pi)
+*.out
+*.log
+frames/
+games.db*
+scan_cal*.json
+scan_ref.npz
+scan_last.*
+fingers.json
+gripper_ref.json
+axis_turns.json
+move_trace.json
+reverse.json
+press_history.jsonl
+DEPLOYED
+
+__pycache__/
+*.pyc
+.DS_Store

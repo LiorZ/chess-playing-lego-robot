@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess robot</title>
+<style>
+:root { --bg:#f4f2ec; --card:#fffdf8; --ink:#23261f; --muted:#6b6f63; --line:#ddd8c8; --accent:#3f6b45; --accent-ink:#fff; --warn:#b4521e; --ok:#3f6b45; --idle:#8a8d82; --sel:#e6eddc; }
+@media (prefers-color-scheme: dark) { :root { --bg:#171915; --card:#20231d; --ink:#e9e7dc; --muted:#a2a596; --line:#363a30; --accent:#86b98d; --accent-ink:#11140f; --warn:#e58a55; --ok:#86b98d; --idle:#7b7e72; --sel:#2c3327; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:14px 18px; border-bottom:1px solid var(--line); }
+header h1 { font-size:18px; margin:0; letter-spacing:.02em; }
+.pill { display:inline-flex; align-items:center; gap:8px; padding:5px 12px; border:1px solid var(--line); border-radius:999px; background:var(--card); font-size:13px; }
+.dot { width:9px; height:9px; border-radius:50%; background:var(--idle); }
+.dot.human { background:var(--ok); } .dot.busy { background:#c9a227; } .dot.problem, .dot.error { background:var(--warn); }
+main { display:grid; grid-template-columns:minmax(280px, 520px) minmax(280px, 1fr); gap:16px; padding:16px 18px; max-width:1180px; margin:0 auto; }
+@media (max-width: 820px) { main { grid-template-columns:1fr; padding:12px; } }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+.card h2 { font-size:12px; text-transform:uppercase; letter-spacing:.09em; color:var(--muted); margin:0 0 10px; font-weight:600; }
+.stack { display:flex; flex-direction:column; gap:16px; min-width:0; }
+main > * { min-width:0; }
+#board { width:100%; aspect-ratio:1; display:block; border-radius:6px; }
+.msg { font-size:16px; margin:0 0 6px; }
+.sub { color:var(--muted); font-size:13px; margin:0; }
+label { display:block; font-size:12px; color:var(--muted); margin:8px 0 3px; }
+input[type=text], input[type=number] { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); font:inherit; }
+input[type=range] { width:100%; accent-color:var(--accent); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.row > .grow { flex:1; min-width:120px; }
+button { font:inherit; padding:7px 14px; border-radius:6px; border:1px solid var(--line); background:var(--bg); color:var(--ink); cursor:pointer; }
+button.primary { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+button.danger { border-color:var(--warn); color:var(--warn); }
+button:disabled { opacity:.5; cursor:default; }
+.moves { display:grid; grid-template-columns:2.4em 1fr 1fr; gap:2px 8px; max-height:230px; overflow:auto; font-variant-numeric:tabular-nums; }
+.moves .n { color:var(--muted); }
+.moves .mv { padding:1px 6px; border-radius:4px; cursor:pointer; }
+.moves .mv.cur { background:var(--sel); font-weight:600; }
+.hint { color:var(--muted); font-size:12.5px; margin:8px 0 0; }
+table { width:100%; border-collapse:collapse; font-size:14px; }
+th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+th { font-size:12px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.06em; }
+tbody tr { cursor:pointer; } tbody tr:hover, tbody tr.sel { background:var(--sel); }
+.tablewrap { overflow-x:auto; }
+.events { margin:10px 0 0; padding:0; list-style:none; font-size:12.5px; color:var(--muted); max-height:120px; overflow:auto; }
+.events li { padding:2px 0; } .events time { margin-right:8px; font-variant-numeric:tabular-nums; }
+.banner { display:none; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:8px 12px; margin-bottom:10px; border-radius:6px; background:var(--sel); font-size:13.5px; }
+.nav { display:none; gap:6px; margin-top:10px; justify-content:center; }
+.full { grid-column:1 / -1; }
+.saved { color:var(--ok); font-size:12.5px; margin-left:8px; opacity:0; transition:opacity .3s; } .saved.on { opacity:1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Chess robot</h1>
+  <span class="pill"><span class="dot" id="dot"></span><span id="phase">connecting</span></span>
+  <span class="pill">Handle: <b id="handle">?</b></span>
+  <span class="pill" id="turnpill">Turn: <b id="turn">?</b></span>
+</header>
+<main>
+  <div class="stack">
+    <div class="card">
+      <div class="banner" id="banner"><span id="bannertext"></span><button id="backlive">Back to the live game</button></div>
+      <img id="board" alt="Board position">
+      <div class="nav" id="nav"><button data-go="first">|&lt;</button><button data-go="prev">&lt;</button><span class="pill" id="plylabel"></span><button data-go="next">&gt;</button><button data-go="last">&gt;|</button><a id="pgn"><button>PGN</button></a></div>
+    </div>
+    <div class="card">
+      <h2 id="movestitle">Moves</h2>
+      <div class="moves" id="moves"></div>
+    </div>
+  </div>
+  <div class="stack">
+    <div class="card">
+      <h2>Robot</h2>
+      <p class="msg" id="msg">...</p>
+      <p class="sub" id="since"></p>
+      <ul class="events" id="events"></ul>
+    </div>
+    <div class="card">
+      <h2 id="playerstitle">Who is playing</h2>
+      <div class="row"><div class="grow"><label for="white">White (human)</label><input type="text" id="white" maxlength="80"></div>
+      <div class="grow"><label for="black">Black (robot)</label><input type="text" id="black" maxlength="80"></div></div>
+      <label for="event">Event / note</label><input type="text" id="event" maxlength="80">
+      <div class="row" style="margin-top:10px"><button class="primary" id="savemeta">Save</button><span class="saved" id="metasaved">saved</span></div>
+    </div>
+    <div class="card">
+      <h2>Engine</h2>
+      <label for="skill">Strength: level <b id="skillval">20</b> of 20</label>
+      <input type="range" id="skill" min="0" max="20" step="1">
+      <label>Thinking</label>
+      <div class="row">
+        <span><input type="radio" name="mode" id="modedepth" value="depth"> <label for="modedepth" style="display:inline">fixed depth</label></span>
+        <input type="number" id="depth" min="1" max="30" step="1" style="width:5.5em">
+        <span><input type="radio" name="mode" id="modeseconds" value="seconds"> <label for="modeseconds" style="display:inline">seconds per move</label></span>
+        <input type="number" id="seconds" min="0.1" max="120" step="0.5" style="width:5.5em">
+      </div>
+      <div class="row" style="margin-top:10px"><button class="primary" id="saveset">Save</button><span class="saved" id="setsaved">saved, used from the robot's next move</span></div>
+      <p class="hint">Level 20 plays the engine's best move. Lower levels search less deeply and sometimes pick a lesser move. With fixed depth the same position always gets the same reply; with seconds per move it can differ. Depth 12 takes about 10 seconds on this computer.</p>
+      <p class="hint" id="caphint"></p>
+    </div>
+    <div class="card">
+      <h2>Controls</h2>
+      <div class="row"><button class="primary" id="newgame">New game</button><button class="danger" id="reset">Reset robot</button><span class="saved" id="ctlsaved"></span></div>
+      <p class="hint">New game closes the current game (it stays in the list) and starts from the starting position with the names above: set up the pieces, play white's first move, lift the handle. Reset robot sends the arm back to the handle and reads the board again, keeping the current game.</p>
+    </div>
+  </div>
+  <div class="card full">
+    <h2>All games</h2>
+    <div class="tablewrap"><table><thead><tr><th>#</th><th>Started</th><th>White</th><th>Black</th><th>Event</th><th>Moves</th><th>Result</th><th>Status</th></tr></thead><tbody id="games"></tbody></table></div>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let live = null, review = null, reviewPly = null, lastBoardKey = "", dirtyMeta = false, dirtySet = false, armed = null;
+const PHASES = {starting:"starting", homing:"moving to the handle", human:"waiting for white", scanning:"reading the board", thinking:"thinking", moving:"moving a piece", pressing:"pressing the handle", problem:"needs attention", over:"game over", error:"error"};
+async function api(path, body) {
+  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : undefined);
+  return r.json();
+}
+function flash(el, text) { if (text) el.textContent = text; el.classList.add("on"); setTimeout(() => el.classList.remove("on"), 2500); }
+function showBoard(gameId, ply, version) {
+  const key = gameId + "/" + (ply === null ? "live" : ply) + "/" + version;
+  if (key !== lastBoardKey) { lastBoardKey = key; $("board").src = "/board.svg?game=" + gameId + (ply === null ? "" : "&ply=" + ply) + "&v=" + encodeURIComponent(version); }
+}
+function showMoves(moves, cur, clickable) {
+  const box = $("moves"); box.textContent = "";
+  for (let i = 0; i < moves.length; i += 2) {
+    const n = document.createElement("span"); n.className = "n"; n.textContent = (i / 2 + 1) + "."; box.appendChild(n);
+    for (let j = i; j < i + 2; j++) {
+      const s = document.createElement("span"); const m = moves[j];
+      if (m) { s.className = "mv" + (m.ply === cur ? " cur" : ""); s.textContent = m.san; if (clickable) s.onclick = () => { reviewPly = m.ply; render(); }; }
+      box.appendChild(s);
+    }
+  }
+  if (!moves.length) { const s = document.createElement("span"); s.style.gridColumn = "1 / -1"; s.className = "sub"; s.textContent = "No moves yet."; box.appendChild(s); }
+  const c = box.querySelector(".cur"); if (c && !clickable) c.scrollIntoView({block:"nearest"});
+}
+function fillMeta(g) { if (dirtyMeta) return; $("white").value = g.white || ""; $("black").value = g.black || ""; $("event").value = g.event || ""; }
+function render() {
+  if (!live) return;
+  const r = live.robot, busy = ["scanning","thinking","moving","pressing","homing","starting"].includes(r.phase);
+  $("dot").className = "dot " + (busy ? "busy" : r.phase); $("phase").textContent = PHASES[r.phase] || r.phase;
+  $("handle").textContent = r.handle; $("msg").textContent = r.message; $("since").textContent = "since " + (r.since || "").slice(11);
+  $("turn").textContent = live.game ? (live.game.status === "playing" ? live.game.turn : live.game.result) : "?";
+  $("caphint").textContent = live.captures ? "" : "The robot cannot take pieces yet: it only plays moves that take nothing.";
+  const ev = $("events"); ev.textContent = "";
+  for (const e of live.events) { const li = document.createElement("li"); const t = document.createElement("time"); t.textContent = e.at.slice(11); li.appendChild(t); li.appendChild(document.createTextNode(e.text)); ev.appendChild(li); }
+  if (!dirtySet) { const s = live.settings; $("skill").value = s.skill; $("skillval").textContent = s.skill; $("depth").value = s.depth; $("seconds").value = s.seconds; $(s.mode === "seconds" ? "modeseconds" : "modedepth").checked = true; }
+  if (review) {
+    const n = review.moves.length; if (reviewPly === null || reviewPly > n) reviewPly = n;
+    $("banner").style.display = "flex"; $("bannertext").textContent = "Reviewing game " + review.id + " (" + review.started.slice(0, 16) + "), result " + review.result;
+    $("nav").style.display = "flex"; $("plylabel").textContent = reviewPly + " / " + n; $("pgn").href = "/pgn?id=" + review.id;
+    $("movestitle").textContent = "Moves of game " + review.id; $("playerstitle").textContent = "Who played (game " + review.id + ")";
+    showBoard(review.id, reviewPly, n); showMoves(review.moves, reviewPly, true); fillMeta(review);
+  } else if (live.game) {
+    $("banner").style.display = "none"; $("nav").style.display = "none"; $("movestitle").textContent = "Moves"; $("playerstitle").textContent = "Who is playing";
+    showBoard(live.game.id, null, live.game.moves.length + "." + live.game.id); showMoves(live.game.moves, live.game.moves.length, false); fillMeta(live.game);
+  }
+}
+async function poll() { try { live = await api("/api/state"); render(); } catch (e) { $("phase").textContent = "no connection"; $("dot").className = "dot error"; } }
+async function loadGames() {
+  const rows = await api("/api/games"), tb = $("games"); tb.textContent = "";
+  for (const g of rows) {
+    const tr = document.createElement("tr"); if (review && review.id === g.id) tr.className = "sel";
+    for (const v of [g.id, (g.started || "").slice(0, 16), g.white, g.black, g.event, Math.ceil(g.plies / 2), g.result, g.status + (g.termination ? " (" + g.termination + ")" : "")]) { const td = document.createElement("td"); td.textContent = v == null ? "" : v; tr.appendChild(td); }
+    tr.onclick = async () => { review = await api("/api/game?id=" + g.id); reviewPly = review.moves.length; dirtyMeta = false; lastBoardKey = ""; render(); loadGames(); window.scrollTo({top:0, behavior:"smooth"}); };
+    tb.appendChild(tr);
+  }
+}
+$("backlive").onclick = () => { review = null; reviewPly = null; dirtyMeta = false; lastBoardKey = ""; render(); loadGames(); };
+$("nav").onclick = e => { const go = e.target.dataset.go; if (!go || !review) return; const n = review.moves.length;
+  reviewPly = go === "first" ? 0 : go === "last" ? n : Math.max(0, Math.min(n, reviewPly + (go === "next" ? 1 : -1))); render(); };
+document.addEventListener("keydown", e => { if (!review || e.target.tagName === "INPUT") return; if (e.key === "ArrowLeft") { reviewPly = Math.max(0, reviewPly - 1); render(); } if (e.key === "ArrowRight") { reviewPly = Math.min(review.moves.length, reviewPly + 1); render(); } });
+for (const id of ["white", "black", "event"]) $(id).oninput = () => { dirtyMeta = true; };
+for (const id of ["skill", "depth", "seconds", "modedepth", "modeseconds"]) $(id).oninput = () => { dirtySet = true; $("skillval").textContent = $("skill").value; };
+$("savemeta").onclick = async () => { const g = review || (live && live.game); if (!g) return;
+  await api("/api/meta", {id:g.id, white:$("white").value, black:$("black").value, event:$("event").value}); dirtyMeta = false; flash($("metasaved"));
+  if (review) review = await api("/api/game?id=" + review.id); await poll(); loadGames(); };
+$("saveset").onclick = async () => { await api("/api/settings", {skill:+$("skill").value, mode:$("modeseconds").checked ? "seconds" : "depth", depth:+$("depth").value, seconds:+$("seconds").value}); dirtySet = false; flash($("setsaved")); poll(); };
+function twoStep(btn, label, action) { btn.onclick = async () => {
+  if (armed !== btn) { armed = btn; btn.dataset.label = label; btn.textContent = "Click again to confirm"; setTimeout(() => { if (armed === btn) { armed = null; btn.textContent = label; } }, 4000); return; }
+  armed = null; btn.textContent = label; await action(); }; }
+twoStep($("newgame"), "New game", async () => { const lg = review ? null : true; await api("/api/new_game", lg ? {white:$("white").value, black:$("black").value, event:$("event").value} : {}); review = null; dirtyMeta = false; flash($("ctlsaved"), "new game requested"); setTimeout(() => { poll(); loadGames(); }, 1500); });
+twoStep($("reset"), "Reset robot", async () => { await api("/api/reset", {}); flash($("ctlsaved"), "reset requested"); setTimeout(poll, 1500); });
+poll(); loadGames(); setInterval(poll, 2000); setInterval(loadGames, 15000);
+</script>
+</body>
+</html>

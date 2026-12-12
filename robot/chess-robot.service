@@ -1,0 +1,19 @@
+[Unit]
+Description=Chess robot: game flow and web interface (port 8080)
+After=network.target
+
+[Service]
+Type=simple
+User=lior
+WorkingDirectory=/home/lior/chessbot
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /home/lior/chessbot/chess_server.py
+StandardOutput=append:/home/lior/chessbot/server.log
+StandardError=append:/home/lior/chessbot/server.log
+Restart=on-failure
+RestartSec=5
+KillMode=control-group
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target
