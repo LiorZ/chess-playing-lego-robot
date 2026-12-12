@@ -8,8 +8,12 @@ Release numbers follow MAJOR.MINOR.PATCH. The number lives in the file `VERSION`
 - README: says up front that this is a modified design for the Raspberry Pi 3 Model A+ and Build HAT; pictures of the design,
   of what was changed and of the printed parts (`docs/images/`). The designer is credited with links to his pages.
 - The pin test prints (fit test, size ladder) are no longer in the repository: only parts of the design are.
-- The conversion instructions (PDF) no longer mention the pin fit test: its row in the parts list, its picture and caption on
-  the printing page, and two sentences that pointed to it.
+- The conversion instructions (`docs/Chess_Robot_Pi_Conversion_Instructions.pdf`) are now really in the repository: an ignore
+  rule meant for the SSH key had kept the file out. It is the latest revision (2026-11-20, hole sizes 4.8 / 5.1 / 5.2 mm by
+  print direction) with the pin test prints taken out: the row in the parts list, the picture and caption on the printing
+  page, and the sentences that pointed to the test piece and the ladder print.
+- `ChessRobot_Pi_Carrier.stl` and the Pi conversion LDraw file replaced by their latest revision (2026-11-20), the one those
+  instructions describe. The copies taken from the Downloads folder were one revision older (2026-11-19, all holes 4.80 mm).
 
 ## 0.2.1 - 2026-12-12
 

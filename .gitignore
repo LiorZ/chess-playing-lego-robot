@@ -1,5 +1,8 @@
-# keys and secrets never belong here
-chess_robot_pi*
+# keys and secrets never belong here (the robot's SSH key is called chess_robot_pi; the patterns are tied to the top folder
+# and to exact names, because on a Mac git matches names without regard to capitals: a bare chess_robot_pi* also hid
+# docs/Chess_Robot_Pi_Conversion_Instructions.pdf)
+/chess_robot_pi
+/chess_robot_pi.pub
 *.pem
 id_rsa*
 id_ed25519*
