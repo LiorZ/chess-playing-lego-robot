@@ -7,6 +7,7 @@ Release numbers follow MAJOR.MINOR.PATCH. The number lives in the file `VERSION`
 
 - README: says up front that this is a modified design for the Raspberry Pi 3 Model A+ and Build HAT; pictures of the design,
   of what was changed and of the printed parts (`docs/images/`). The designer is credited with links to his pages.
+- The pin test prints (fit test, size ladder) are no longer in the repository: only parts of the design are.
 
 ## 0.2.1 - 2026-12-12
 

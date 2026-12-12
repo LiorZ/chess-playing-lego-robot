@@ -31,16 +31,14 @@ about 10 degrees toward the basket.
 
 3D-printed parts of the Pi conversion (see `docs/Chess_Robot_Pi_Conversion_Instructions.pdf`).
 
-| Pi carrier | Battery box | Pin fit test | Pin size ladder |
-|:---:|:---:|:---:|:---:|
-| ![Pi carrier](../docs/images/printed_pi_carrier.jpg) | ![Battery box](../docs/images/printed_battery_box.jpg) | ![Pin fit test](../docs/images/printed_pin_fit_test.jpg) | ![Pin size ladder](printed/ChessRobot_Pin_Size_Ladder_guide.png) |
+| Pi carrier | Battery box |
+|:---:|:---:|
+| ![Pi carrier](../docs/images/printed_pi_carrier.jpg) | ![Battery box](../docs/images/printed_battery_box.jpg) |
 
 | File | What it is |
 |---|---|
 | `ChessRobot_Pi_Carrier.stl` | Carrier that takes the place of the LEGO hub on the same 12 pins and holds the Pi 3A+ with the Build HAT. 69 x 89.5 x 70.5 mm as printed |
 | `ChessRobot_Battery_Box_2S.stl` | Optional clip-on box for a 2S LiPo. 81.5 x 29.5 x 49.5 mm |
-| `ChessRobot_Pin_Fit_Test.stl` | Small test piece to check the fit of the pin holes on your printer before printing the carrier |
-| `ChessRobot_Pin_Size_Ladder.stl`, `ChessRobot_Pin_Size_Ladder_guide.png` | Pin holes in a row of sizes, and the guide to reading it |
 | `pin_coupler_2x20.stl` | Pin coupler (not described in the conversion instructions; check before relying on it) |
 
 ### printed/third_party/

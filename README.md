@@ -49,9 +49,9 @@ Made for this conversion; the STL files are in `hardware/printed/`, how they are
 |:---:|:---:|
 | ![Pi carrier](docs/images/printed_pi_carrier.jpg) | ![Pi and Build HAT above the carrier](docs/images/printed_pi_carrier_with_pi.jpg) |
 
-| Battery box for a 2S LiPo (optional) | Pin fit test | Pin size ladder |
-|:---:|:---:|:---:|
-| ![Battery box](docs/images/printed_battery_box.jpg) | ![Pin fit test on the print bed](docs/images/printed_pin_fit_test.jpg) | ![Pin size ladder guide](hardware/printed/ChessRobot_Pin_Size_Ladder_guide.png) |
+Battery box for a 2S LiPo (optional):
+
+<img src="docs/images/printed_battery_box.jpg" alt="Battery box" width="420">
 
 The camera sits in a printed adaptor that is not ours: the "Raspberry Pi Camera to Lego Technic adaptor" by ralphius
 (`hardware/printed/third_party/`).
