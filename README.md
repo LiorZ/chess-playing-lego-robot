@@ -1,15 +1,62 @@
 # Chess robot
 
-A LEGO gantry robot that plays chess against a person on a real board. It is built on the "Chess Robot" designed by
-**[3Lego1Math](https://rebrickable.com/users/3Lego1Math/mocs/)**, [MOC-172438 on Rebrickable](https://rebrickable.com/mocs/MOC-172438/3Lego1Math/chess-robot/), converted from the LEGO hub to a Raspberry Pi 3A+ with a Build HAT
-and a camera. The robot plays black. It sees the board with
-the camera, picks its move with the Stockfish engine, moves the pieces with a gripper, puts captured pieces in a basket and
-presses a turn handle when it has moved.
+> **A modified design.** This is the LEGO "Chess Robot" by **[3Lego1Math](https://rebrickable.com/users/3Lego1Math/mocs/)**
+> ([MOC-172438 on Rebrickable](https://rebrickable.com/mocs/MOC-172438/3Lego1Math/chess-robot/)), rebuilt to run on a
+> **Raspberry Pi 3 Model A+ with a Build HAT** instead of the LEGO hub, with a camera added. The mechanical design is his;
+> the conversion, the printed parts and the software are in this repository.
+
+A LEGO gantry robot that plays chess against a person on a real board. The robot plays black. It sees the board with the
+camera, picks its move with the Stockfish engine, moves the pieces with a gripper, puts captured pieces in a basket and presses
+a turn handle when it has moved.
 
 Everything is deterministic: rules from python-chess, moves from Stockfish at a fixed depth, and plain picture arithmetic for
 seeing. No language model or other learned model is involved.
 
 ![The robot with board and basket, rendered from the LDraw model (two views)](docs/images/chess_board_render.png)
+
+## The design and what was changed
+
+All pictures here are renders of the models in `hardware/`.
+
+**The LEGO hub is replaced by a Raspberry Pi 3 Model A+ with a Build HAT.** The hub was part of the carriage frame, held by 12
+pins. A printed carrier takes its place on the same 12 pins and holds the Pi and the HAT; the four LEGO motors plug into the
+HAT. No other part of the gripper module is rebuilt.
+
+| Before: the LEGO hub in the carriage | After: Pi 3A+ and Build HAT on the printed carrier |
+|:---:|:---:|
+| ![The carriage with the LEGO hub](docs/images/carriage_before_hub.jpg) | ![The carriage with the Pi on its carrier](docs/images/carriage_after_pi.jpg) |
+
+| The same from the other side | The gantry with the conversion in place |
+|:---:|:---:|
+| ![The converted carriage from the other side](docs/images/carriage_after_pi_other_side.jpg) | ![The gantry with the Pi](docs/images/gantry_with_pi.jpg) |
+
+**A camera is added.** A Camera Module 3 in a printed adaptor hangs from one extra Technic 5x7 frame on top of the fixed cage
+and looks down on the board.
+
+<img src="docs/images/camera_mount.jpg" alt="The camera under its frame" width="420">
+
+**A layer of plates is added under the board.**
+
+![The robot before and after the new plate layer](docs/images/floor_plates_before_after.png)
+![The new plates highlighted, top and front view](docs/images/floor_plates_highlighted.png)
+
+### Printed parts
+
+Made for this conversion; the STL files are in `hardware/printed/`, how they are fitted is in
+`docs/Chess_Robot_Pi_Conversion_Instructions.pdf`.
+
+| Pi carrier | Pi 3A+ and Build HAT going onto the carrier |
+|:---:|:---:|
+| ![Pi carrier](docs/images/printed_pi_carrier.jpg) | ![Pi and Build HAT above the carrier](docs/images/printed_pi_carrier_with_pi.jpg) |
+
+| Battery box for a 2S LiPo (optional) | Pin fit test | Pin size ladder |
+|:---:|:---:|:---:|
+| ![Battery box](docs/images/printed_battery_box.jpg) | ![Pin fit test on the print bed](docs/images/printed_pin_fit_test.jpg) | ![Pin size ladder guide](hardware/printed/ChessRobot_Pin_Size_Ladder_guide.png) |
+
+The camera sits in a printed adaptor that is not ours: the "Raspberry Pi Camera to Lego Technic adaptor" by ralphius
+(`hardware/printed/third_party/`).
+
+<img src="docs/images/camera_on_adaptor.jpg" alt="The camera in its adaptor" width="320">
 
 ## How a game goes
 
@@ -30,7 +77,7 @@ Not built yet: a robot pawn promoting. The robot needs light to see the board an
 
 | Part | Role |
 |---|---|
-| Raspberry Pi 3A+ with Build HAT | on a printed carrier in place of the LEGO hub; Raspberry Pi OS 12 (bookworm), Python 3.11 |
+| Raspberry Pi 3 Model A+ with Build HAT | on a printed carrier in place of the LEGO hub; Raspberry Pi OS 12 (bookworm), Python 3.11 |
 | Motor A | the bridge: toward the front of the board (+) or toward the basket (-), about 7 motor degrees per mm |
 | Motor B | the carriage on the bridge: toward the a-file (+) or toward the h-file (-) |
 | Motor C | the gripper lift: up is minus, about 6 motor degrees per mm |
@@ -117,8 +164,9 @@ installed version and commit under the engine settings.
   [MOC-172438 on Rebrickable](https://rebrickable.com/mocs/MOC-172438/3Lego1Math/chess-robot/).** The gantry, the
   gripper, the board and the basket are his work, and so are the building instructions, which are not part of this
   repository: get them from the MOC's page (link above). This project would not exist without his model.
-- `hardware/ldraw/MOC-172438_3Lego1Math_Chess_Robot_pi.ldr` is our modified version of his model, with the Raspberry Pi
-  conversion. The other LDraw files in that folder are his model as exported, kept for reference.
+- `hardware/ldraw/MOC-172438_3Lego1Math_Chess_Robot.ldr` is his model as exported, kept for reference. The other LDraw files
+  in that folder are our modified versions of it: with the plate layer, with the chess board, and with the Raspberry Pi
+  conversion.
 - The camera adaptor in `hardware/printed/third_party/` is the "Raspberry Pi Camera to Lego Technic adaptor" by ralphius.
 - Chess rules: python-chess. Moves: Stockfish.
 
