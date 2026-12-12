@@ -12,7 +12,8 @@ LDraw models of the build. Open them with BrickLink Studio, LeoCAD or LDView.
 | `MOC-172438_3Lego1Math_Chess_Robot_pi.ldr` | **Our modified model**, the Raspberry Pi conversion: the hub replaced by the printed Pi carrier, the camera frame added |
 | `rebrickable_parts_moc-172438.csv` | Parts list of the MOC as exported from Rebrickable |
 
-**Credit: the robot is the design of 3Lego1Math (Bert Lindeman), "Chess Robot", MOC-172438 on Rebrickable.** The first three
+**Credit: the robot is the design of 3Lego1Math (Bert Lindeman), "Chess Robot",
+[MOC-172438 on Rebrickable](https://rebrickable.com/mocs/MOC-172438/3Lego1Math/chess-robot/).** The first three
 files are his model as exported. The fourth is our modified version of it. His building instructions are not part of this
 repository: get them from the MOC's page. The MIT licence of this repository does not cover his design.
 

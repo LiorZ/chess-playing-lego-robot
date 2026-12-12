@@ -1,7 +1,7 @@
 # Chess robot
 
 A LEGO gantry robot that plays chess against a person on a real board. It is built on the "Chess Robot" designed by
-**3Lego1Math (Bert Lindeman)**, MOC-172438 on Rebrickable, converted from the LEGO hub to a Raspberry Pi 3A+ with a Build HAT
+**3Lego1Math (Bert Lindeman)**, [MOC-172438 on Rebrickable](https://rebrickable.com/mocs/MOC-172438/3Lego1Math/chess-robot/), converted from the LEGO hub to a Raspberry Pi 3A+ with a Build HAT
 and a camera. The robot plays black. It sees the board with
 the camera, picks its move with the Stockfish engine, moves the pieces with a gripper, puts captured pieces in a basket and
 presses a turn handle when it has moved.
@@ -113,9 +113,10 @@ installed version and commit under the engine settings.
 
 ## Credits
 
-- **The robot itself is the design of 3Lego1Math (Bert Lindeman): "Chess Robot", MOC-172438 on Rebrickable.** The gantry, the
+- **The robot itself is the design of 3Lego1Math (Bert Lindeman): "Chess Robot",
+  [MOC-172438 on Rebrickable](https://rebrickable.com/mocs/MOC-172438/3Lego1Math/chess-robot/).** The gantry, the
   gripper, the board and the basket are his work, and so are the building instructions, which are not part of this
-  repository: get them from the MOC's page. This project would not exist without his model.
+  repository: get them from the MOC's page (link above). This project would not exist without his model.
 - `hardware/ldraw/MOC-172438_3Lego1Math_Chess_Robot_pi.ldr` is our modified version of his model, with the Raspberry Pi
   conversion. The other LDraw files in that folder are his model as exported, kept for reference.
 - The camera adaptor in `hardware/printed/third_party/` is the "Raspberry Pi Camera to Lego Technic adaptor" by ralphius.
