@@ -157,7 +157,12 @@ def match_move(board, seen):
 # ------------------------------------------------------------------------------------------------------------- hardware steps
 class Worker:
     """robot_worker.py and the two pipes to it. One step at a time (only the game thread uses it)."""
-    def __init__(self): self.p = None; self.q = None; self.failed = 0
+    def __init__(self): self.p = None; self.q = None; self.failed = 0; self.started = 0.0
+    def stale(self):
+        """a program file is newer than the running hardware program, which read its code when it started: it is started afresh
+        before the next step, so that a changed setting takes effect at the next step (22 s once) without restarting the service"""
+        try: return max(os.path.getmtime(os.path.join(HERE, f)) for f in os.listdir(HERE) if f.endswith(".py")) > self.started
+        except Exception: return False
     def alive(self): return self.p is not None and self.p.poll() is None
     def stop(self):
         p, self.p = self.p, None
@@ -175,7 +180,7 @@ class Worker:
                 for line in p.stdout: q.put(line.rstrip("\n"))
             except Exception: pass
             q.put(None)                                       # the program has ended
-        threading.Thread(target=pump, daemon=True).start(); self.p, self.q = p, q
+        threading.Thread(target=pump, daemon=True).start(); self.p, self.q = p, q; self.started = time.time()
     def until(self, marker, timeout, sink, interruptible=False):
         """pass the program's lines on to sink until one starts with marker; returns that line, or "timeout" / "dead" / "interrupt" """
         t0 = time.time()
@@ -191,6 +196,7 @@ class Worker:
         """One step. Returns (exit code, how it ended), or None when the program could not be started at all (nothing was moved)."""
         with open(out, "w") as f:
             def sink(line): f.write(line + "\n"); f.flush()
+            if self.alive() and self.stale(): sink("(program files have changed: starting the hardware program afresh)"); self.stop()
             if not self.alive():
                 self.start(); r = self.until("@@READY", 120, sink)
                 if not r.startswith("@@READY"): self.stop(); self.failed += 1; return None

@@ -3,6 +3,12 @@
 Release numbers follow MAJOR.MINOR.PATCH. The number lives in the file `VERSION`; every release is a git tag `vX.Y.Z`.
 `deploy.sh` writes the number and the git commit to `VERSION` on the Pi, and the web page shows it under the engine settings.
 
+## 0.2.6 - 2026-12-12
+
+- Lever: the gripper comes down 5 mm from the carriage end stop (was 6), 1 mm further toward the lever.
+- A changed program file now takes effect at the next hardware step without restarting the service: the service starts the
+  hardware program afresh when a file is newer than it (22 s, once).
+
 ## 0.2.5 - 2026-12-12
 
 - **The robot takes queens to the basket again.** Watched tries showed that the wider finger opening for queen and king (0.2.4)
