@@ -79,6 +79,9 @@ The web page at `http://<robot>:8080` shows the position, the robot's messages, 
 
 Not built yet: a robot pawn promoting. The robot needs light to see the board and the handle.
 
+**Empty the basket during the game.** It holds only a handful of pieces, and the arm passes right above it: pieces standing up in
+a full basket, or lying beside it, stop the carriage. The web page reminds you once four pieces have been taken.
+
 ## Hardware
 
 | Part | Role |

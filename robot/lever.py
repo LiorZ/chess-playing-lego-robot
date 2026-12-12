@@ -114,10 +114,11 @@ def to_corner(rig, cal=None):
         keep = rig.limits; rig.limits = {}
         try:
             target = cal["A_back"] + WATCH_A
+            if rig.B.pos() > cal["B_stop"] + NEAR_B:                # carriage first, and not along the back of the board: the way there leads past the basket (see boardscan.cross_to). Until 2026-12-12 the bridge went back first and the carriage then crossed right over the basket
+                bs.cross_to(rig, cal, max(rig.A.pos(), cal["A_back"]) if rig.B.pos() > cal["B_left"] + 150 else rig.A.pos(), cal["B_stop"] + NEAR_B)
             if abs(rig.A.pos() - target) > 3:
                 rig.goto("A", target)
                 if abs(rig.A.pos() - target) > 3: rig.A.drive(target, tol=3, timeout=3); rig.A.coast()
-            if rig.B.pos() > cal["B_stop"] + NEAR_B: rig.goto("B", cal["B_stop"] + NEAR_B)
         finally: rig.limits = keep
     for k in range(12):
         p0 = rig.B.pos(); pos, ok, secs, top = fast_move(rig.B, p0 - 28.0, cap=0.5, vmax=200, tol=5); rig.B.coast(); time.sleep(0.3)

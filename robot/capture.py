@@ -25,7 +25,7 @@ from boardscan import ScanError, log
 
 STAGE_COLS = (1, 2, 3, 4, 5, 6) # files a piece may be reverse-grabbed on and carried back along (not the two edge files, where the fingers cannot swing). From the e, d and c files (3, 4, 5) the straight run back ends inside the basket; from the others the piece is taken sideways behind the board, above the basket wall, until it is inside
 STAGE_ROWS = (2, 3, 4, 5)      # rows a piece may be reverse-grabbed on (further forward the bridge would have to leave its tested range)
-BASKET_X = (3.3, 5.0)          # where a piece may be let go, in squares from the h-file edge of the board (the inside of the basket spans about 2.55 to 5.75)
+BASKET_X = (3.8, 4.5)          # where a piece may be let go, in squares from the h-file edge of the board (the inside of the basket spans about 2.55 to 5.75, its middle is at 4.15). It was (3.3, 5.0) until 2026-12-12: the white queen, let go at 5.0, ended up lying outside the basket on its right, where the gripper ran into her on its next trip along the back of the board
 DROP_DOWN = 0.15               # the gripper comes down this share of the piece's grip depth (about 1 cm) before it lets go. It was 0.45 (3 cm) until 2026-12-11: coming back up from there the gripper was held back by something in or on the basket, the lift drive slipped, and the gripper then travelled 18 mm lower than the software believed and ran into the king
 
 class NoRoute(Exception): pass

@@ -382,7 +382,9 @@ def play_game(gid, eng, fresh):
             if not have_scan:
                 if occ: say("the board differs from the game on %s: put it right, or play white's move, then lift the handle" % names(occ), "problem")
                 if not press(): say("the handle could not be pressed: lift it to go on", "problem")
-                elif not occ: say("white to move: play, then lift the handle", "human")
+                elif not occ:
+                    taken = 16 - len(board.pieces(chess.PAWN, chess.WHITE) | board.pieces(chess.KNIGHT, chess.WHITE) | board.pieces(chess.BISHOP, chess.WHITE) | board.pieces(chess.ROOK, chess.WHITE) | board.pieces(chess.QUEEN, chess.WHITE) | board.pieces(chess.KING, chess.WHITE))
+                    say("white to move: play, then lift the handle" + (". %d white pieces have been taken: please empty the basket when it fills up, the arm passes right above it" % taken if taken >= 4 else ""), "human")
                 wait_up(); seen = scan(); have_scan = True; continue
             have_scan = False
             if not occ: say("the handle was lifted but no piece has moved", "human"); continue

@@ -298,6 +298,18 @@ def calibrate(rig):
     cal["park"] = [rig.A.pos(), rig.B.pos()]
     save_cal(cal); set_limits(rig, cal); return cal
 
+CROSS = 300.0                          # motor A degrees in front of the back stop: from this line forward the gripper is clear of the basket and of what stands in it
+def cross_to(rig, cal, a, b):
+    """Go to (a, b) without carrying the gripper sideways over the basket. The basket stands behind the board between the two
+    back stops, and captured pieces stand up in it higher than the raised gripper passes (and one lay beside it): on 2026-12-11
+    and again on 2026-12-12 the carriage was stopped dead there on its way along the back of the board. So when the carriage
+    has to travel sideways and the bridge stands further back than the line CROSS, the bridge comes forward to that line first,
+    then the carriage travels, then the bridge goes to where it is wanted. Near the turn handle (left of the basket) and for a
+    carriage that hardly moves, nothing changes."""
+    if abs(rig.B.pos() - b) > 60 and rig.A.pos() < cal["A_back"] + CROSS - 20 and max(rig.B.pos(), b) > cal["B_left"] + 150:
+        rig.goto("A", cal["A_back"] + CROSS)
+    rig.goto("B", b); rig.goto("A", a)
+
 def where(rig, cal):
     """Does the picture agree with where the motors say the camera is? Returns (ok, dx, dy) in px."""
     frame, fit = rig.see(prior=(XC, TY[3]))
@@ -423,7 +435,7 @@ def ready(rig):
         park = cal.get("park"); ok, dx, dy = False, None, None
         if park is not None:
             if abs(rig.A.pos() - park[0]) > 30 or abs(rig.B.pos() - park[1]) > 30:      # somewhere else (a move that ended early, a step that was stopped): go to the parking place by the stored numbers and let the picture there decide. (Until 2026-12-12 this alone meant finding the board again.)
-                set_limits(rig, cal); log("gantry is not where the last run left it: going there to check the stored calibration"); rig.goto("B", park[1]); rig.goto("A", park[0])
+                set_limits(rig, cal); log("gantry is not where the last run left it: going there to check the stored calibration"); cross_to(rig, cal, park[0], park[1])
             ok, dx, dy = where(rig, cal)
         if ok: set_limits(rig, cal)
         else: log("stored calibration not trusted (%s): finding the board again" % ("no parking place on record" if park is None else "picture off by %s, %s px or back edge not seen" % (dx, dy))); cal = None

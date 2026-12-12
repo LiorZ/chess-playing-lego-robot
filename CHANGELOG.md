@@ -3,7 +3,16 @@
 Release numbers follow MAJOR.MINOR.PATCH. The number lives in the file `VERSION`; every release is a git tag `vX.Y.Z`.
 `deploy.sh` writes the number and the git commit to `VERSION` on the Pi, and the web page shows it under the engine settings.
 
-## Unreleased
+## 0.2.8 - 2026-12-12
+
+The carriage was stopped dead behind the board twice (2026-12-11 and 2026-12-12). The camera showed why: captured pieces
+standing upright in the full basket, and the white queen lying beside it, in the path of the gripper.
+
+- **The arm no longer travels sideways along the back of the board**, over the basket, on its way to the turn handle or to
+  its parking place: the bridge comes forward first, the carriage travels, then the bridge goes back (`boardscan.cross_to`).
+  Moves of pieces to and from the back rank still pass there.
+- **Captured pieces are let go nearer the middle of the basket** (within a third of a square of it, not up to a square off).
+- **The web page reminds you to empty the basket** once four white pieces have been taken.
 
 - README: the chess board that was added on top of the original design is shown and described (64 tiles of 4x4 studs on a new
   plate layer); the building instructions for the floor and the board are in `docs/`.
