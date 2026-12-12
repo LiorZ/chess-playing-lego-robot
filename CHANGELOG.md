@@ -3,6 +3,12 @@
 Release numbers follow MAJOR.MINOR.PATCH. The number lives in the file `VERSION`; every release is a git tag `vX.Y.Z`.
 `deploy.sh` writes the number and the git commit to `VERSION` on the Pi, and the web page shows it under the engine settings.
 
+## 0.2.1 - 2026-12-12
+
+- MIT licence (`LICENSE`).
+- Credit to the designer of the original robot, 3Lego1Math (Bert Lindeman), in the README and in `hardware/README.md`.
+- No change to the programs.
+
 ## 0.2.0 - 2026-12-12
 
 Faster turns. Measured on the robot: a scan of the whole board takes about 20 s instead of about 50 s, a press about 30 s

@@ -1,7 +1,8 @@
 # Chess robot
 
-A LEGO gantry robot that plays chess against a person on a real board. It is the MOC-172438 "Chess Robot" by 3Lego1Math,
-converted from the LEGO hub to a Raspberry Pi 3A+ with a Build HAT and a camera. The robot plays black. It sees the board with
+A LEGO gantry robot that plays chess against a person on a real board. It is built on the "Chess Robot" designed by
+**3Lego1Math (Bert Lindeman)**, MOC-172438 on Rebrickable, converted from the LEGO hub to a Raspberry Pi 3A+ with a Build HAT
+and a camera. The robot plays black. It sees the board with
 the camera, picks its move with the Stockfish engine, moves the pieces with a gripper, puts captured pieces in a basket and
 presses a turn handle when it has moved.
 
@@ -110,8 +111,18 @@ current power-up, the empty-board reference, the last pictures (`frames/`), and 
 `VERSION` holds the release number; `CHANGELOG.md` says what changed; every release is a git tag. The web page shows the
 installed version and commit under the engine settings.
 
-## Credits and licences
+## Credits
 
-The robot is a conversion of MOC-172438 by 3Lego1Math; the LEGO design and its building instructions are his. The camera
-adaptor in `hardware/printed/third_party/` is by ralphius. No licence has been chosen for the code in this repository yet;
-choose one, and check the terms of the two designs above, before making the repository public.
+- **The robot itself is the design of 3Lego1Math (Bert Lindeman): "Chess Robot", MOC-172438 on Rebrickable.** The gantry, the
+  gripper, the board and the basket are his work, and so are the building instructions, which are not part of this
+  repository: get them from the MOC's page. This project would not exist without his model.
+- `hardware/ldraw/MOC-172438_3Lego1Math_Chess_Robot_pi.ldr` is our modified version of his model, with the Raspberry Pi
+  conversion. The other LDraw files in that folder are his model as exported, kept for reference.
+- The camera adaptor in `hardware/printed/third_party/` is the "Raspberry Pi Camera to Lego Technic adaptor" by ralphius.
+- Chess rules: python-chess. Moves: Stockfish.
+
+## Licence
+
+MIT, see `LICENSE`: Copyright (c) 2026 Lior Zimmerman. It covers the software, the documentation and the conversion parts made
+for this project. It does not cover the original LEGO design by 3Lego1Math or the camera adaptor by ralphius, which remain
+their authors' work under their own terms.

@@ -9,13 +9,12 @@ LDraw models of the build. Open them with BrickLink Studio, LeoCAD or LDView.
 | `MOC-172438_3Lego1Math_Chess_Robot.ldr` | The robot as designed: MOC-172438 "Chess Robot" by 3Lego1Math (author in the file: Bert Lindeman), exported from the Studio file |
 | `MOC-172438_3Lego1Math_Chess_Robot_floor_plates.ldr` | The same model with the floor plates |
 | `MOC-172438_3Lego1Math_Chess_Robot_chess_board.ldr` | The same model with the chess board |
-| `MOC-172438_3Lego1Math_Chess_Robot_pi.ldr` | The Raspberry Pi conversion: the hub replaced by the printed Pi carrier, the camera frame added |
+| `MOC-172438_3Lego1Math_Chess_Robot_pi.ldr` | **Our modified model**, the Raspberry Pi conversion: the hub replaced by the printed Pi carrier, the camera frame added |
 | `rebrickable_parts_moc-172438.csv` | Parts list of the MOC as exported from Rebrickable |
 
-The LEGO design is the work of its designer. The building instructions are his and are not part of this repository: get them
-from the MOC's page on Rebrickable. **Before this repository is made public, check the terms under which the MOC was obtained**:
-if they do not allow the model files to be shared, leave the first three files (and anything derived from them) out of the
-public history.
+**Credit: the robot is the design of 3Lego1Math (Bert Lindeman), "Chess Robot", MOC-172438 on Rebrickable.** The first three
+files are his model as exported. The fourth is our modified version of it. His building instructions are not part of this
+repository: get them from the MOC's page. The MIT licence of this repository does not cover his design.
 
 The descriptions above go by the file names and sizes; the three variants differ from the first file by a few dozen added lines.
 Changes made to the robot after these files were drawn are not in them: the bridge now travels further back than in the
@@ -38,5 +37,4 @@ about 10 degrees toward the basket.
 
 `pi_cam_technic_adaptor_v2.stl` is the "Raspberry Pi Camera to Lego Technic adaptor" by ralphius (published 2022-05-08);
 `pi_cam_technic_adaptor_source.pdf` is its model page as downloaded. `pi_cam_technic_adaptor_v2_mm.stl` is the same part
-rescaled to millimetres. It is someone else's design: keep the credit, and check its licence on the model page before the
-repository is made public.
+rescaled to millimetres. It is someone else's design and stays under its author's terms; the MIT licence of this repository does not cover it.
