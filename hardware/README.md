@@ -8,7 +8,7 @@ LDraw models of the build. Open them with BrickLink Studio, LeoCAD or LDView.
 |---|---|
 | `MOC-172438_3Lego1Math_Chess_Robot.ldr` | The robot as designed: MOC-172438 "Chess Robot" by [3Lego1Math](https://rebrickable.com/users/3Lego1Math/mocs/), exported from the Studio file |
 | `MOC-172438_3Lego1Math_Chess_Robot_floor_plates.ldr` | Our modified model: with the layer of plates under the board |
-| `MOC-172438_3Lego1Math_Chess_Robot_chess_board.ldr` | Our modified model: with the plate layer and the chess board |
+| `MOC-172438_3Lego1Math_Chess_Robot_chess_board.ldr` | Our modified model: with the plate layer and the chess board (64 tiles of 4x4 studs, black and white) |
 | `MOC-172438_3Lego1Math_Chess_Robot_pi.ldr` | **Our modified model**, the Raspberry Pi conversion: the hub replaced by the printed Pi carrier, the camera frame added |
 | `rebrickable_parts_moc-172438.csv` | Parts list of the MOC as exported from Rebrickable |
 

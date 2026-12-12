@@ -35,7 +35,13 @@ and looks down on the board.
 
 <img src="docs/images/camera_mount.jpg" alt="The camera under its frame" width="420">
 
-**A layer of plates is added under the board.**
+**A floor and a chess board are added.** The original model has an open floor. A layer of 22 plates closes it, and on
+top of it sits the chess board: 64 tiles of 4x4 studs, 32 black and 32 white, so every square is 32 mm. How to build both is
+in `docs/Chess_Robot_Floor_and_Board_Instructions.pdf`.
+
+| The chess board on the new plate layer | Plan: the plates (left) and the 64 tiles (right) |
+|:---:|:---:|
+| ![The chess board of 64 black and white tiles on the plate layer](docs/images/chess_board_added.png) | ![Plan of the plate layer and of the board](docs/images/chess_board_plan.png) |
 
 ![The robot before and after the new plate layer](docs/images/floor_plates_before_after.png)
 ![The new plates highlighted, top and front view](docs/images/floor_plates_highlighted.png)
@@ -85,7 +91,8 @@ Not built yet: a robot pawn promoting. The robot needs light to see the board an
 | Camera Module 3 | on the carriage, looking down, turned half round and tilted about 10 degrees toward the basket |
 
 Model files and printed parts are in `hardware/` (see `hardware/README.md`); how the Pi is fitted is in
-`docs/Chess_Robot_Pi_Conversion_Instructions.pdf`.
+`docs/Chess_Robot_Pi_Conversion_Instructions.pdf`, the floor and the chess board in
+`docs/Chess_Robot_Floor_and_Board_Instructions.pdf`.
 
 **Take care:** the bridge has no stop at the back end of its rail. Pushed past it, it twists and comes off. The software
 never drives it there by feel, only to positions found by camera; do not push it there by hand either.
@@ -115,7 +122,7 @@ robot/        everything that runs on the Pi, all in one folder there (~/chessbo
 tools/        calibration and test helpers, run by hand on the Pi (they are copied into the same folder)
 archive/      one-off experiment scripts from building the robot; kept for the record, not maintained, may no longer run
 hardware/     LDraw models and printed parts
-docs/         the Pi conversion instructions
+docs/         building instructions for the two additions: floor and chess board, Pi conversion
 deploy.sh     copies robot/ and tools/ to the Pi
 VERSION, CHANGELOG.md
 ```

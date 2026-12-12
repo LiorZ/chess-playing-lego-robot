@@ -3,6 +3,11 @@
 Release numbers follow MAJOR.MINOR.PATCH. The number lives in the file `VERSION`; every release is a git tag `vX.Y.Z`.
 `deploy.sh` writes the number and the git commit to `VERSION` on the Pi, and the web page shows it under the engine settings.
 
+## Unreleased
+
+- README: the chess board that was added on top of the original design is shown and described (64 tiles of 4x4 studs on a new
+  plate layer); the building instructions for the floor and the board are in `docs/`.
+
 ## 0.2.7 - 2026-12-12
 
 - **Lever: the carriage is checked by camera to stand on its end stop before a press**, and pushed on if it is short. Until now
