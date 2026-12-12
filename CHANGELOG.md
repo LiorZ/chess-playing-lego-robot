@@ -3,6 +3,13 @@
 Release numbers follow MAJOR.MINOR.PATCH. The number lives in the file `VERSION`; every release is a git tag `vX.Y.Z`.
 `deploy.sh` writes the number and the git commit to `VERSION` on the Pi, and the web page shows it under the engine settings.
 
+## 0.2.3 - 2026-12-12
+
+- **Taking a queen or a king:** the fingers come down 100 motor degrees wider open (about 5 mm more on each side) for the
+  reverse grab of these two. With the common opening they did not get around the white queen on d3 and she stayed on her square.
+- **Capture: an empty grip is noticed.** If the fingers go on closing well past the point where they meet with nothing between
+  them, the piece is not being held: the gripper opens, rises and reports it, instead of carrying nothing to the basket.
+
 ## 0.2.2 - 2026-12-12
 
 Documentation and hardware files only; the programs are the same as in 0.2.0.

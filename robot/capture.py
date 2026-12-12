@@ -72,7 +72,7 @@ def to_basket(rig, sq, kind, board):
     cal = bs.ready(rig); rig.limits = mover.reach(cal); ref = bs.load_ref(); drc = revgrab.rev_closed()
     p = dict(mover.PIECES[kind]); hand = mover.Hand(rig, p); deeper = p.get("deeper", 0.0); seen = {}
     a, b = mover.over_square(rig, cal, st[0], st[1], ref, info=seen); a = a - mover.GRIP_DA + revgrab.GRIP_DA_REV - deeper; b += revgrab.GRIP_DB_REV     # look first; reversed, "deeper between the fingers" is toward the basket
-    revgrab.prepare_rev(rig, drc)                               # fingers to the reverse opening (gripper raised; the staging square has room all round)
+    revgrab.prepare_rev(rig, drc, revgrab.rev_approach(kind))   # fingers to the reverse opening for this kind of piece (gripper raised; the staging square has room all round)
     mover.goto_precise(rig, "B", mover.grip_b(rig, b)); mover.goto_precise(rig, "A", a); out["down_pick"] = hand.down()
     if out["down_pick"] < p["c_down"] - 30:
         hand.up(); bs.move_fingers(rig, bs.D_WIDE, cap=0.45); raise ScanError("the gripper could not come down over (%d, %d): it stopped %d of %d down" % (st[0], st[1], out["down_pick"], p["c_down"]))
@@ -80,6 +80,9 @@ def to_basket(rig, sq, kind, board):
     if how != "contact" or out["touch"] < drc + 20:
         bs.move_fingers(rig, drc + revgrab.REV_RELEASE, cap=0.45); hand.up(); bs.move_fingers(rig, bs.D_WIDE, cap=0.45)
         raise ScanError("the fingers closed on nothing at (%d, %d) (met at %d; empty they meet at %d)" % (st[0], st[1], out["touch"], drc))
+    if out["grip"] < drc - 40:                                  # they went on closing well past the point where they meet with nothing between them: whatever slowed them first, they are not holding the piece (the white queen on d3, 2026-12-12: met at -494, closed to -691, empty they meet at -582; the empty gripper then went to the basket and back)
+        bs.move_fingers(rig, drc + revgrab.REV_RELEASE, cap=0.45); hand.up(); bs.move_fingers(rig, bs.D_WIDE, cap=0.45)
+        raise ScanError("the fingers closed past the piece on (%d, %d) without holding it (met at %d, closed to %d; empty they meet at %d); it was not lifted" % (st[0], st[1], out["touch"], out["grip"], drc))
     hand.up(); rig.gentle = True; log("  reverse: fingers held the piece at %d, squeezed to %d (empty they meet at %d; gripper %d down)" % (out["touch"], out["grip"], drc, out["down_pick"]))
     per = (cal["stops"]["13"][1] - cal["stops"]["03"][1]) / 4.0     # motor B degrees per square
     if ex != st[1]: rig.goto("B", b + (ex - st[1]) * per)       # sideways along the row, over empty squares, to the file with a free way back

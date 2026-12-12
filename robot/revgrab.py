@@ -15,6 +15,7 @@ REV_FILE = os.path.join(HERE, "reverse.json")
 GRIP_DA_REV = 491.0        # (always mover.GRIP_DA + 426: it was 560 with the camera the other way round, when GRIP_DA was 134)        # motor A degrees from "camera over a spot" to "reverse fingertips over that spot": the normal 134 plus twice the finger length (2 x 25.3 mm = 356 degrees), plus 70 (twice 5 mm) after the first two tries reached the queen behind the d7 pawn
 GRIP_DB_REV = -70.0        # motor B degrees: the reverse grip point lies 1 cm to the king's side (toward motor B's end stop) of the normal one, seen by eye on the third try. That fits the fingers standing about 10 degrees askew to the board, which the grip pictures also show
 REV_APPROACH = 280.0       # finger motor degrees from "tips meet on the far side" back to the opening for coming down around a piece (the same 280 as on the normal side: 1420 - 1140)
+REV_APPROACH_TALL = 380.0  # ... for the queen and the king: 100 degrees wider (about 5 mm more on each side). With 280 the fingers did not open far enough to come down around the queen (white queen on d3, 2026-12-12: they closed past where they meet when empty, 109 degrees, and the queen stayed on her square). These two are held high, above pawn height, so the wider fingers stay clear of pawns next to them, and the capture plan allows no tall piece right beside
 REV_RELEASE = 490.0        # ... and to the opening for letting a piece go (normal side: 1420 - 930)
 REV_SWING = 300.0          # how far past the approach opening the fingers are first opened, so that the approach opening is always reached while closing (the drive has about 250 degrees of slack)
 
@@ -39,10 +40,14 @@ def rev_closed():
     try: return float(json.load(open(REV_FILE))["closed"])
     except Exception: raise ScanError("run 'revgrab.py find' first")
 
-def prepare_rev(rig, drc):
+def rev_approach(kind):
+    """the reverse approach opening for this kind of piece, in finger motor degrees back from "tips meet on the far side" """
+    return REV_APPROACH_TALL if kind in ("queen", "king") else REV_APPROACH
+
+def prepare_rev(rig, drc, opening=REV_APPROACH):
     """fingers to the reverse approach opening; only ever with the gripper fully raised"""
-    bs.move_fingers(rig, drc + REV_APPROACH + REV_SWING, cap=0.45); p = bs.move_fingers(rig, drc + REV_APPROACH, cap=0.45)
-    if abs(p - (drc + REV_APPROACH)) > 40: raise ScanError("fingers did not reach the reverse approach opening (at %d)" % p)
+    bs.move_fingers(rig, drc + opening + REV_SWING, cap=0.45); p = bs.move_fingers(rig, drc + opening, cap=0.45)
+    if abs(p - (drc + opening)) > 40: raise ScanError("fingers did not reach the reverse approach opening (at %d)" % p)
     return p
 
 def find(rig):
