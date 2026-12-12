@@ -385,16 +385,21 @@ def move_piece(src, dst, piece="pawn", rig=None, held=False, board=None, params=
     finally:
         if own: rig.close()
 
-if __name__ == "__main__":
-    code = 0; rig = None
+def cli(argv, rig=None):
+    """The command line: R1 C1 R2 C2 [KIND] [held]. With a Rig handed in (robot_worker.py) that one is used and left open.
+    Returns the exit code: 0 moved, 2 MOVE ERROR, 3 the motor board or the camera did not start (nothing was moved), 1 other error."""
+    code = 0; own = rig is None
     try:
-        import threading                                      # once (2026-12-05) a move hung for over three minutes before anything moved, while the motor board and the camera were being started: give that 45 s, then give up cleanly (exit code 3 = nothing was moved, it is safe to simply try again)
-        def late(): print("START ERROR: the motor board or the camera did not start within 45 s; nothing was moved", flush=True); os._exit(3)
-        watch = threading.Timer(45.0, late); watch.daemon = True; watch.start(); rig = bs.Rig(); watch.cancel()
-        r1, c1, r2, c2 = [int(v) for v in sys.argv[1:5]]; kind = sys.argv[5] if len(sys.argv) > 5 else "pawn"; print(json.dumps(move_piece((r1, c1), (r2, c2), kind, rig=rig, held="held" in sys.argv[6:])), flush=True)
+        if own:
+            import threading                                  # once (2026-12-05) a move hung for over three minutes before anything moved, while the motor board and the camera were being started: give that 45 s, then give up cleanly (exit code 3 = nothing was moved, it is safe to simply try again)
+            def late(): print("START ERROR: the motor board or the camera did not start within 45 s; nothing was moved", flush=True); os._exit(3)
+            watch = threading.Timer(45.0, late); watch.daemon = True; watch.start(); rig = bs.Rig(); watch.cancel()
+        r1, c1, r2, c2 = [int(v) for v in argv[0:4]]; kind = argv[4] if len(argv) > 4 else "pawn"; print(json.dumps(move_piece((r1, c1), (r2, c2), kind, rig=rig, held="held" in argv[5:])), flush=True)
     except ScanError as e:
         print("MOVE ERROR:", e, flush=True); code = 2
     except BaseException:
         import traceback; traceback.print_exc(); sys.stderr.flush(); code = 1
-    if rig is not None: rig.close()                         # motors released, whatever happened
-    os._exit(code)
+    if own and rig is not None: rig.close()                 # motors released, whatever happened
+    return code
+
+if __name__ == "__main__": os._exit(cli(sys.argv[1:]))

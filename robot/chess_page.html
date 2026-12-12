@@ -24,7 +24,7 @@ main > * { min-width:0; }
 .msg { font-size:16px; margin:0 0 6px; }
 .sub { color:var(--muted); font-size:13px; margin:0; }
 label { display:block; font-size:12px; color:var(--muted); margin:8px 0 3px; }
-input[type=text], input[type=number] { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); font:inherit; }
+input[type=text], input[type=number], select { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); font:inherit; }
 input[type=range] { width:100%; accent-color:var(--accent); }
 .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 .row > .grow { flex:1; min-width:120px; }
@@ -94,9 +94,13 @@ tbody tr { cursor:pointer; } tbody tr:hover, tbody tr.sel { background:var(--sel
         <span><input type="radio" name="mode" id="modeseconds" value="seconds"> <label for="modeseconds" style="display:inline">seconds per move</label></span>
         <input type="number" id="seconds" min="0.1" max="120" step="0.5" style="width:5.5em">
       </div>
+      <label for="verify">After the robot's own move</label>
+      <select id="verify"><option value="full">look at the whole board again (safest)</option><option value="touched">look only at the squares the move touched (about 10 s faster)</option></select>
       <div class="row" style="margin-top:10px"><button class="primary" id="saveset">Save</button><span class="saved" id="setsaved">saved, used from the robot's next move</span></div>
       <p class="hint">Level 20 plays the engine's best move. Lower levels search less deeply and sometimes pick a lesser move. With fixed depth the same position always gets the same reply; with seconds per move it can differ. Depth 12 takes about 10 seconds on this computer.</p>
+      <p class="hint">Looking only at the touched squares is quicker, but a piece knocked over somewhere else is then only noticed after your next move. Captures and castling are always checked on the whole board.</p>
       <p class="hint" id="caphint"></p>
+      <p class="hint" id="ver"></p>
     </div>
     <div class="card">
       <h2>Controls</h2>
@@ -145,7 +149,8 @@ function render() {
   $("caphint").textContent = live.captures ? "" : "The robot cannot take pieces yet: it only plays moves that take nothing.";
   const ev = $("events"); ev.textContent = "";
   for (const e of live.events) { const li = document.createElement("li"); const t = document.createElement("time"); t.textContent = e.at.slice(11); li.appendChild(t); li.appendChild(document.createTextNode(e.text)); ev.appendChild(li); }
-  if (!dirtySet) { const s = live.settings; $("skill").value = s.skill; $("skillval").textContent = s.skill; $("depth").value = s.depth; $("seconds").value = s.seconds; $(s.mode === "seconds" ? "modeseconds" : "modedepth").checked = true; }
+  if (!dirtySet) { const s = live.settings; $("skill").value = s.skill; $("skillval").textContent = s.skill; $("depth").value = s.depth; $("seconds").value = s.seconds; $(s.mode === "seconds" ? "modeseconds" : "modedepth").checked = true; $("verify").value = s.verify === "touched" ? "touched" : "full"; }
+  $("ver").textContent = live.version ? "Software version " + live.version : "";
   if (review) {
     const n = review.moves.length; if (reviewPly === null || reviewPly > n) reviewPly = n;
     $("banner").style.display = "flex"; $("bannertext").textContent = "Reviewing game " + review.id + " (" + review.started.slice(0, 16) + "), result " + review.result;
@@ -172,11 +177,11 @@ $("nav").onclick = e => { const go = e.target.dataset.go; if (!go || !review) re
   reviewPly = go === "first" ? 0 : go === "last" ? n : Math.max(0, Math.min(n, reviewPly + (go === "next" ? 1 : -1))); render(); };
 document.addEventListener("keydown", e => { if (!review || e.target.tagName === "INPUT") return; if (e.key === "ArrowLeft") { reviewPly = Math.max(0, reviewPly - 1); render(); } if (e.key === "ArrowRight") { reviewPly = Math.min(review.moves.length, reviewPly + 1); render(); } });
 for (const id of ["white", "black", "event"]) $(id).oninput = () => { dirtyMeta = true; };
-for (const id of ["skill", "depth", "seconds", "modedepth", "modeseconds"]) $(id).oninput = () => { dirtySet = true; $("skillval").textContent = $("skill").value; };
+for (const id of ["skill", "depth", "seconds", "modedepth", "modeseconds", "verify"]) $(id).oninput = () => { dirtySet = true; $("skillval").textContent = $("skill").value; };
 $("savemeta").onclick = async () => { const g = review || (live && live.game); if (!g) return;
   await api("/api/meta", {id:g.id, white:$("white").value, black:$("black").value, event:$("event").value}); dirtyMeta = false; flash($("metasaved"));
   if (review) review = await api("/api/game?id=" + review.id); await poll(); loadGames(); };
-$("saveset").onclick = async () => { await api("/api/settings", {skill:+$("skill").value, mode:$("modeseconds").checked ? "seconds" : "depth", depth:+$("depth").value, seconds:+$("seconds").value}); dirtySet = false; flash($("setsaved")); poll(); };
+$("saveset").onclick = async () => { await api("/api/settings", {skill:+$("skill").value, mode:$("modeseconds").checked ? "seconds" : "depth", depth:+$("depth").value, seconds:+$("seconds").value, verify:$("verify").value}); dirtySet = false; flash($("setsaved")); poll(); };
 function twoStep(btn, label, action) { btn.onclick = async () => {
   if (armed !== btn) { armed = btn; btn.dataset.label = label; btn.textContent = "Click again to confirm"; setTimeout(() => { if (armed === btn) { armed = null; btn.textContent = label; } }, 4000); return; }
   armed = null; btn.textContent = label; await action(); }; }

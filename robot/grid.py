@@ -267,19 +267,24 @@ def row_check(gray, H, m, v0=0.12, v1=0.88, thr=38.0):
     board = None if len(seen) < 2 else (len(strong) >= 2 and abs(sum(flips)) == len(flips))
     return dict(vis=round(vis, 2), board=board, diffs=[None if d is None else round(d) for d in diffs])
 
-def rows_check(img, H):
+def gray_of(img):
+    """the blurred grey picture that the row, plate and square checks work on. Making it costs more than any of the checks, so a
+    scan makes it once per camera picture and hands it to all of them (gray=...)."""
+    return cv2.GaussianBlur(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (0, 0), 1.8).astype(np.float32)
+
+def rows_check(img, H, gray=None):
     """row_check for every row of squares that is at least partly in the picture: dict m -> result"""
-    gray = cv2.GaussianBlur(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (0, 0), 1.8).astype(np.float32); out = {}
+    gray = gray_of(img) if gray is None else gray; out = {}
     for m in range(-3, 3):
         r = row_check(gray, H, m)
         if r["vis"] > 0.1 and r["board"] is not None: out[m] = r
     return out
 
-def row_grey(img, H, m):
+def row_grey(img, H, m, gray=None):
     """What the row of squares between row lines m and m+1 is made of: (share of mid-grey, of dark, of bright pixels), or None when too
     little of it is in the picture. The plate around the board is nearly all mid-grey (0.93 to 1.0 measured 2026-12-11); a row of squares
     with pieces is black and white with some shadow (0.03 to 0.48 mid-grey)."""
-    gray = cv2.GaussianBlur(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (0, 0), 1.8).astype(np.float32); h, w = gray.shape
+    gray = gray_of(img) if gray is None else gray; h, w = gray.shape
     white = float(np.percentile(gray, 95)); vals = []
     for u in np.linspace(-1.9, 1.9, 60):
         for v in m + np.linspace(0.08, 0.92, 24):
@@ -289,10 +294,10 @@ def row_grey(img, H, m):
     vals = np.array(vals)
     return round(float(((vals > 0.22 * white) & (vals < 0.80 * white)).mean()), 2), round(float((vals <= 0.22 * white).mean()), 2), round(float((vals >= 0.80 * white).mean()), 2)
 
-def plate_strip(img, H, m):
+def plate_strip(img, H, m, gray=None):
     """Is the strip just below row line m the grey plate around the board? There almost everything is mid-grey, while on the board a
     strip like that is made of white and black squares (and pieces). Returns (verdict, share of mid-grey pixels)."""
-    gray = cv2.GaussianBlur(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (0, 0), 1.8).astype(np.float32); h, w = gray.shape
+    gray = gray_of(img) if gray is None else gray; h, w = gray.shape
     white = float(np.percentile(gray, 95)); vals = []
     for u in np.linspace(-1.9, 1.9, 40):
         for v in m + np.linspace(0.06, 0.24, 6):

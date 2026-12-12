@@ -99,21 +99,27 @@ def to_basket(rig, sq, kind, board):
     if not gone: raise ScanError("after the drop the camera does not see (%d, %d) empty (it reads %s)" % (st[0], st[1], state))
     out["ok"] = True; out["seconds"] = round(time.time() - t0, 1); return out
 
-if __name__ == "__main__":
-    code = 0; rig = None; args = sys.argv[1:]; only_plan = bool(args) and args[0] == "plan"
+def cli(argv, rig=None):
+    """The command line: [plan] ROW COL KIND, the position in the environment variable MOVER_FEN. With a Rig handed in
+    (robot_worker.py) that one is used and left open. Returns the exit code: 0 done, 4 no free way to the basket (nothing was
+    moved), 2 CAPTURE ERROR, 3 the motor board or the camera did not start (nothing was moved), 1 other error."""
+    code = 0; own = rig is None; args = list(argv); only_plan = bool(args) and args[0] == "plan"
     if only_plan: args = args[1:]
     r, c, kind = int(args[0]), int(args[1]), args[2]; board = mover.board_from_fen(os.environ["MOVER_FEN"])
-    if board.get((r, c)) != kind: print("CAPTURE ERROR: the position has %s on (%d, %d), not a %s" % (board.get((r, c)), r, c, kind), flush=True); os._exit(2)
-    if only_plan: print(json.dumps(plan(board, (r, c))), flush=True); os._exit(0)
-    if plan(board, (r, c)) is None: print("NO ROUTE: no free way to the basket for the piece on (%d, %d); nothing was moved" % (r, c), flush=True); os._exit(4)
+    if board.get((r, c)) != kind: print("CAPTURE ERROR: the position has %s on (%d, %d), not a %s" % (board.get((r, c)), r, c, kind), flush=True); return 2
+    if only_plan: print(json.dumps(plan(board, (r, c))), flush=True); return 0
+    if plan(board, (r, c)) is None: print("NO ROUTE: no free way to the basket for the piece on (%d, %d); nothing was moved" % (r, c), flush=True); return 4
     try:
-        import threading
-        def late(): print("START ERROR: the motor board or the camera did not start within 45 s; nothing was moved", flush=True); os._exit(3)
-        watch = threading.Timer(45.0, late); watch.daemon = True; watch.start(); rig = bs.Rig(); watch.cancel()
+        if own:
+            import threading
+            def late(): print("START ERROR: the motor board or the camera did not start within 45 s; nothing was moved", flush=True); os._exit(3)
+            watch = threading.Timer(45.0, late); watch.daemon = True; watch.start(); rig = bs.Rig(); watch.cancel()
         print(json.dumps(to_basket(rig, (r, c), kind, board)), flush=True)
     except NoRoute: print("NO ROUTE", flush=True); code = 4
     except ScanError as e: print("CAPTURE ERROR:", e, flush=True); code = 2
     except BaseException:
         import traceback; traceback.print_exc(); sys.stderr.flush(); code = 1
-    if rig is not None: rig.close()
-    os._exit(code)
+    if own and rig is not None: rig.close()
+    return code
+
+if __name__ == "__main__": os._exit(cli(sys.argv[1:]))

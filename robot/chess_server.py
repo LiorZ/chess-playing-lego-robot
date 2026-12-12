@@ -11,7 +11,10 @@ Game flow (the robot plays BLACK):
     scans again to check the result, and presses the handle down.
   * If the board is not what it should be (fallen piece, unclear move, a robot move gone wrong) the robot does not play: it presses
     the handle and carries on from what it finds when the handle is lifted again.
-  Every hardware step (home, scan, move, press, watch) runs as its own short program, so a failing step cannot take the service down.
+  The hardware steps (home, scan, move, press, watch) are carried out by one separate program that stays running and keeps the
+  motor board and the camera open (robot_worker.py); the service starts it, hands it one step at a time and starts it afresh if it
+  stops answering, so a failing step cannot take the service down. If that program cannot be started, each step falls back to
+  running as its own short program, as all of them did until 2026-12-12 (24 s slower per step).
 
 Web interface (http://<robot>:8080): the board, who is playing, engine settings, new game / reset, and every game ever played
 (kept in the SQLite database games.db) for review, move by move.
@@ -26,7 +29,7 @@ the robot makes its move, then it presses the handle. Where there is no free way
 on the web page, for the piece to be taken off by hand, checks that it is gone, and then makes its move.
 NOT DONE YET: a robot pawn promoting (there is no spare queen to pick up); such a move is announced and left to the human.
 """
-import os, sys, json, time, sqlite3, threading, subprocess, hashlib, traceback
+import os, sys, json, time, sqlite3, threading, subprocess, hashlib, traceback, queue
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 import chess, chess.engine, chess.svg, chess.pgn
@@ -37,7 +40,12 @@ PORT = int(os.environ.get("CHESS_PORT", "8080")); ENGINE = "/usr/games/stockfish
 NO_ROBOT = "--no-robot" in sys.argv          # web interface and database only (for trying the pages without the machine)
 CAPTURES = True            # the robot may take pieces (capture.py puts the captured piece in the basket; where it finds no way there, the human is asked to take the piece off)
 NAMES = {chess.PAWN: "pawn", chess.KNIGHT: "knight", chess.BISHOP: "bishop", chess.ROOK: "rook", chess.QUEEN: "queen", chess.KING: "king"}
-DEFAULTS = dict(skill="20", mode="depth", depth="12", seconds="2", white="Human", black="Robot (Stockfish)", event="Casual game")
+USE_WORKER = "--no-worker" not in sys.argv   # hardware steps through the long-running robot_worker.py (off: every step is its own program)
+DEFAULTS = dict(skill="20", mode="depth", depth="12", seconds="2", white="Human", black="Robot (Stockfish)", event="Casual game", verify="full")
+def version():
+    """what is installed: the file VERSION that deploy.sh writes next to the programs (release number and git commit)"""
+    try: return open(os.path.join(HERE, "VERSION")).read().strip()
+    except Exception: return "unknown"
 
 def boot_id():
     """a number that stays the same from power-up to power-down. (Until 2026-12-11 this was the kernel's boot time, but the Pi has no
@@ -146,8 +154,69 @@ def match_move(board, seen):
     if best[0][0] > 2: return None, "%s fits where the pieces stand, but %d colours disagree" % (best[0][1], best[0][0])
     return best[0][2], ""
 
-# ------------------------------------------------------------------------------------------------------------- hardware steps, each its own program
+# ------------------------------------------------------------------------------------------------------------- hardware steps
+class Worker:
+    """robot_worker.py and the two pipes to it. One step at a time (only the game thread uses it)."""
+    def __init__(self): self.p = None; self.q = None; self.failed = 0
+    def alive(self): return self.p is not None and self.p.poll() is None
+    def stop(self):
+        p, self.p = self.p, None
+        if p is None: return
+        try: p.terminate(); p.wait(6)                         # it releases the motors when told to stop
+        except Exception:
+            try: p.kill()
+            except Exception: pass
+    def start(self):
+        self.stop()
+        p = subprocess.Popen([sys.executable, "-u", os.path.join(HERE, "robot_worker.py")], cwd=HERE, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1)
+        q = queue.Queue()
+        def pump():
+            try:
+                for line in p.stdout: q.put(line.rstrip("\n"))
+            except Exception: pass
+            q.put(None)                                       # the program has ended
+        threading.Thread(target=pump, daemon=True).start(); self.p, self.q = p, q
+    def until(self, marker, timeout, sink, interruptible=False):
+        """pass the program's lines on to sink until one starts with marker; returns that line, or "timeout" / "dead" / "interrupt" """
+        t0 = time.time()
+        while True:
+            if interruptible and PENDING: return "interrupt"
+            if time.time() - t0 > timeout: return "timeout"
+            try: line = self.q.get(timeout=0.3)
+            except queue.Empty: continue
+            if line is None: return "dead"
+            if line.startswith(marker): return line
+            sink(line)
+    def call(self, cmd, args, env, timeout, out, interruptible):
+        """One step. Returns (exit code, how it ended), or None when the program could not be started at all (nothing was moved)."""
+        with open(out, "w") as f:
+            def sink(line): f.write(line + "\n"); f.flush()
+            if not self.alive():
+                self.start(); r = self.until("@@READY", 120, sink)
+                if not r.startswith("@@READY"): self.stop(); self.failed += 1; return None
+                self.failed = 0
+            try: self.p.stdin.write(json.dumps(dict(cmd=cmd, args=args, env=env or {})) + "\n"); self.p.stdin.flush()
+            except Exception: self.stop(); self.failed += 1; return None
+            r = self.until("@@DONE", timeout, sink, interruptible)
+            if r in ("interrupt", "timeout", "dead"):
+                self.stop(); sink({"interrupt": "stopped from the web page", "timeout": "timed out", "dead": "the hardware program stopped unexpectedly"}[r]); return (-9 if r != "dead" else 1), r
+            try: return int(r.split()[1]), "done"
+            except Exception: return 1, "done"
+WORKER = Worker()
+
 def run(args, env=None, timeout=600, tag="step", interruptible=False):
+    """One hardware step, e.g. run(["lever.py", "press"]). Returns (exit code, the lines it printed). Through the worker when that is
+    switched on and can be started; otherwise (and after the worker failed to start twice in a row) as the step's own program."""
+    out = os.path.join(HERE, "last_%s.out" % tag)
+    if USE_WORKER and WORKER.failed < 2:
+        res = WORKER.call(args[0][:-3], args[1:], env, timeout, out, interruptible)
+        if res is not None:
+            if res[1] == "interrupt": raise Interrupt()
+            return res[0], [l for l in open(out, errors="replace").read().splitlines() if " INFO " not in l]
+        say("(the hardware program did not start: running this step as its own program)")
+    return run_program(args, env, timeout, tag, interruptible)
+def run_program(args, env=None, timeout=600, tag="step", interruptible=False):
+    """the step as its own short program (the only way until 2026-12-12; now the fall-back)"""
     e = dict(os.environ); e.update(env or {}); out = os.path.join(HERE, "last_%s.out" % tag); t0 = time.time()
     with open(out, "w") as f:
         p = subprocess.Popen([sys.executable] + args, cwd=HERE, env=e, stdout=f, stderr=subprocess.STDOUT)
@@ -175,19 +244,44 @@ def home():
             return True
         say("could not reach the turn handle (%s)" % (text[-1] if text else "exit %s" % code))
     return False
-def scan():
+def scan(end=None, only=None):
     """sweep the board; the 8 x 8 map of '.', 'w', 'b', or None. Right after power-up the board has to be found first: the arm leaves
-    the handle corner for the middle of the board, and the scan program finds the board from there by camera."""
-    say("looking at the board", "scanning")
+    the handle corner for the middle of the board, and the scan program finds the board from there by camera.
+    end="lever": finish next to the turn handle (for a scan that a press follows). only: a list of stops ("03", "13", ...): look at
+    those only; the squares of the other stops are None in the map."""
+    say("looking at the board" if not only else "looking at the squares of the move", "scanning"); extra = (["end=%s" % end] if end else []) + (["only=%s" % ",".join(only)] if only else [])
     if not have_cal():
         code, text = run(["toboard.py", "900", "700"], timeout=120, tag="toboard")
         if code != 0: say("could not move from the handle onto the board (%s)" % (text[-1] if text else code)); return None
     for attempt in range(2):
-        t0 = time.time(); code, text = run(["boardscan.py", "scan"], timeout=300, tag="scan")
+        t0 = time.time(); code, text = run(["boardscan.py", "scan"] + extra, timeout=300, tag="scan")
         if code == 0 and os.path.exists(SCAN_JSON) and os.path.getmtime(SCAN_JSON) >= t0 - 1:
-            d = json.load(open(SCAN_JSON)); return [[{"empty": ".", "white": "w", "black": "b"}[v] for v in row] for row in d["squares"]]
+            d = json.load(open(SCAN_JSON)); return [[{"empty": ".", "white": "w", "black": "b", None: None}[v] for v in row] for row in d["squares"]]
         say("the scan failed (%s)" % (text[-1] if text else "exit %s" % code))
     return None
+def touched_squares(board, mv):
+    """the squares a quiet robot move can have disturbed: where the piece stood, where it went, and every square it was carried over
+    (the route is in what the move program printed). None for moves that reach further (captures, castling): those get a full scan."""
+    if board.is_capture(mv) or board.is_castling(mv): return None
+    sq = {rc(mv.from_square), rc(mv.to_square)}
+    try:
+        res = json.loads([l for l in open(os.path.join(HERE, "last_move.out"), errors="replace").read().splitlines() if l.startswith("{")][-1])
+        if res.get("src") != list(rc(mv.from_square)) or res.get("dst") != list(rc(mv.to_square)): return None
+        sq |= {tuple(p) for p in res.get("path", [])}
+    except Exception: return None
+    return sq
+def check_scan(board, mv, moved_ok):
+    """The scan after the robot's own move, followed by a press. With the setting verify = "touched" and a quiet move that the move
+    program reported as done, only the stops that hold the squares the move touched are looked at, and the rest of the board is taken
+    as it was. If those squares are not as they should be, or anything else is unclear, the whole board is scanned after all."""
+    after = board.copy(); after.push(mv); want = board_map(after); sq = touched_squares(board, mv) if (moved_ok and settings().get("verify") == "touched") else None
+    if sq:
+        seen = scan(end="lever", only=sorted({"%d%d" % (c // 4, r // 2) for r, c in sq}))
+        if seen is not None:
+            full = [[want[r][c] if seen[r][c] is None else seen[r][c] for c in range(8)] for r in range(8)]
+            if not differences(want, full)[0]: return full
+            say("(those squares are not as expected: looking at the whole board)")
+    return scan(end="lever")
 def press():
     say("pressing the handle", "pressing")
     for attempt in range(2):
@@ -307,8 +401,8 @@ def play_game(gid, eng, fresh):
                     if seen is None: continue
                     if not differences(board_map(after), seen)[0]: how = "ok"; note = (note + " " if note else "") + "made by hand"; break
                     if not differences(board_map(gone), seen)[0]: say("the %s is off the board; black makes its move %s" % (NAMES[board.piece_type_at(cap)], san), "moving"); how, why = finish_move(gone, mv); break
-            ok = how == "ok"; seen = scan()
-            if seen is not None and not differences(board_map(after), seen)[0]:      # the scan of the whole board decides: every piece stands where it should after the move
+            ok = how == "ok"; seen = check_scan(board, mv, ok)
+            if seen is not None and not differences(board_map(after), seen)[0]:      # the scan decides: every piece stands where it should after the move
                 if not ok: say("(the move program reported: %s; the board is right, carrying on)" % why)
                 add_move(gid, board, mv, "robot", think, note); bump(); continue
             while True:                                       # the move did not come out right: a person either finishes it or puts the pieces back
@@ -365,7 +459,7 @@ PAGE = open(os.path.join(HERE, "chess_page.html"), encoding="utf-8").read() if o
 
 def state_json():
     with LOCK: st = dict(STATE)
-    gid = st["game_id"]; g = game_row(gid) if gid else None; out = dict(robot=st, settings=settings(), captures=CAPTURES, game=None, events=[])
+    gid = st["game_id"]; g = game_row(gid) if gid else None; out = dict(robot=st, settings=settings(), captures=CAPTURES, version=version(), game=None, events=[])
     if g:
         mv = game_moves(gid); b, _ = board_of(gid)
         out["game"] = dict(g, moves=[dict(ply=m["ply"], san=m["san"], by=m["by"]) for m in mv], turn="white" if b.turn else "black", check=b.is_check())
@@ -418,9 +512,10 @@ class Handler(BaseHTTPRequestHandler):
                 if d.get("mode") in ("depth", "seconds"): f["mode"] = d["mode"]
                 if "depth" in d: f["depth"] = max(1, min(30, int(d["depth"])))
                 if "seconds" in d: f["seconds"] = max(0.1, min(120.0, float(d["seconds"])))
+                if d.get("verify") in ("full", "touched"): f["verify"] = d["verify"]
                 set_settings(f)
                 with LOCK: gid = STATE["game_id"]
-                if gid and f:
+                if gid and any(k in f for k in ("skill", "mode", "depth", "seconds")):
                     s = settings()
                     with db() as c: c.execute("UPDATE games SET skill = ?, mode = ?, depth = ?, seconds = ? WHERE id = ? AND status = 'playing'", (int(s["skill"]), s["mode"], int(s["depth"]), float(s["seconds"]), gid))
                 bump(); return self.send(json.dumps(dict(ok=True, settings=settings())))
@@ -435,7 +530,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     init_db()
     srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler); srv.daemon_threads = True
-    threading.Thread(target=srv.serve_forever, daemon=True).start(); print(now(), "web interface on port %d" % PORT, flush=True)
+    threading.Thread(target=srv.serve_forever, daemon=True).start(); print(now(), "chess robot service, version %s; web interface on port %d; hardware steps %s" % (version(), PORT, "through robot_worker.py" if USE_WORKER else "as separate programs"), flush=True)
     if NO_ROBOT:
         with db() as c: last = c.execute("SELECT id FROM games ORDER BY id DESC LIMIT 1").fetchone()
         with LOCK: STATE.update(game_id=last["id"] if last else new_game(), phase="human", message="web interface only: the robot is not being driven")

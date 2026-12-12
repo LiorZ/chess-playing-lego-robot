@@ -16,7 +16,11 @@ How it works: the camera sees about 4.3 x 2.4 squares, so the board is covered i
 are cut out exactly even if the gantry stopped a little off or the camera is not perfectly square to the board.
 Each square is then compared with a picture of the same square taken on the empty board (python3 boardscan.py reference).
 
-Command line:   python3 boardscan.py calibrate | reference | scan | where
+Command line:   python3 boardscan.py calibrate | reference | where
+                python3 boardscan.py scan [end=lever] [only=03,13,...] [fresh]
+                    end=lever   finish at the stop next to the turn handle (the sweep then runs 13 ... 03)
+                    only=...    look at these stops only; the other squares come back as None ("?" in the text)
+                    fresh       do not use the stored calibration: find the board again first
 """
 import os, sys, json, time, math
 import numpy as np, cv2
@@ -27,6 +31,7 @@ from grid import XC, YC
 P = grid.P_NOM                         # one square in the picture, px (nominal: it is 290 to 310 depending on where the camera is)
 PXDEG = {"A": 1.31, "B": 1.33}         # how far the picture moves per motor degree. +A: picture content moves down. +B: content moves left.
 TOL = 28.0                             # px: a stop is good enough when the middle grid crossing is this close to its planned place
+TRUST = 45.0                           # px: a stored calibration is believed when the first picture shows the grid this close to where it puts it
 N = 64                                 # every square is stored as an N x N picture
 FINGER = (1280, 720)                   # the open gripper finger showed in the USB webcam's picture right of / below (985, 525), which was never compared. The ribbon camera does not see the raised, wide-open fingers at all: nothing is left out
 B_STOP_EDGE_X = (100, 900)             # where the left edge of the board shows in the picture (px) when motor B is on its end stop
@@ -73,6 +78,13 @@ class Rig:
         self.B = Axis("B", cap=0.5, vmax=200)                 # these caps are for the gentle moves only
         self.C = Axis("C", cap=0.6, vmax=150); self.D = Axis("D", cap=0.3, vmax=150)
         self.cam = Cam(); self.limits = {}
+    def reset(self):
+        """Back to what a freshly started program has: the long-running worker (robot_worker.py) keeps one Rig for all steps, and a
+        step must not inherit the limits, motor power caps or camera mode of the step before it."""
+        import csicam
+        self.limits = {}; self.gentle = False; self.__dict__.pop("c_top", None)
+        for ax, cap, vmax in ((self.A, 0.6, 200), (self.B, 0.5, 200), (self.C, 0.6, 150), (self.D, 0.3, 150)): ax.cap = cap; ax.vmax = vmax; ax.runaway = False
+        self.cam.set_zoom(csicam.ZOOM); self.cam.low_light(False)
     def close(self):
         for ax in (self.A, self.B, self.C, self.D):
             try: ax.coast()
@@ -162,33 +174,45 @@ def clear_view(rig):
 
 def board_seen(fit): return bool(fit["refined"]) and fit["rms"] is not None and fit["rms"] <= 4.0      # the grid lines themselves were found and fit a chessboard
 
-def rows_seen(frame, fit):
+def rows_seen(frame, fit, gray=None):
     """per row of squares m in view: dict(vis, board). board is True on the chessboard and False beside it (see grid.row_check)"""
-    return grid.rows_check(frame, fit["H"])
+    return grid.rows_check(frame, fit["H"], gray)
 
-def is_plate(frame, fit, m):
+def is_plate(frame, fit, m, gray=None):
     """the strip just below row line m is the grey plate around the board (not squares, not pieces)"""
-    return bool(grid.plate_strip(frame, fit["H"], m)[0])
+    return bool(grid.plate_strip(frame, fit["H"], m, gray)[0])
 
-def row_on_board(frame, fit, rows, m):
+def row_on_board(frame, fit, rows, m, gray=None):
     """Row m must be chessboard. The pattern test (grid.row_check) can fail on a real row when black pieces stand on its white squares:
     seen 2026-12-11 at stop 12 after ...a6, where the pawn on a6 and the knight on c6 left one of its three places readable. Such a row
     still counts as board when it is clearly not the plate (see grid.row_grey)."""
     q = rows.get(m)
     if not q: return False
     if q["board"]: return True
-    g = grid.row_grey(frame, fit["H"], m)
+    g = grid.row_grey(frame, fit["H"], m, gray)
     if g is not None and q["vis"] >= 0.5 and g[0] <= 0.60: q["covered"] = True; return True
     return False
 
-def row_past_board(frame, fit, rows, m):
+def row_past_board(frame, fit, rows, m, gray=None):
     """Row m must NOT be chessboard (it lies beyond the first or the last row). A thin visible strip of plate has passed the pattern test
     by chance (2026-12-11 17:06, stop 13); plate that is nearly all mid-grey is plate whatever the pattern test says."""
     q = rows.get(m)
     if not q or not q["board"]: return True
-    g = grid.row_grey(frame, fit["H"], m)
+    g = grid.row_grey(frame, fit["H"], m, gray)
     if g is not None and g[0] >= 0.85: q["board"] = False; return True
     return False
+
+def left_margin(gray, fit):
+    """How plate-like the strip of picture left of the board's left edge is (the edge = the column line two squares left of the middle
+    crossing, at a stop on the h-file side): share of mid-grey pixels, or None when less than 12 px of it are in view. The plate
+    scores 0.69 to 0.93 at the four h-file stops (0.69 at stop 03, in the corner by the turn handle); with the grid a whole square off, squares and
+    pieces show there instead: 0.25 to 0.49 (measured on the pictures of one scan, 2026-12-12). Below 0.45 counts as "not the plate"."""
+    h, w = gray.shape; white = float(np.percentile(gray, 95)); vals = []
+    for v in np.linspace(-0.9, 0.9, 40):
+        x, y = grid.to_img(fit["H"], -2, v); x1 = int(x) - 6
+        if 2 <= y < h - 2 and x1 >= 14: vals.append(gray[int(y), 2:x1])
+    if len(vals) < 20: return None
+    vals = np.concatenate(vals); return round(float(((vals > 0.22 * white) & (vals < 0.80 * white)).mean()), 2)
 
 def rows_text(rows): return " ".join("%d:%s(%.1f)" % (m, "board" if r["board"] else "covered" if r.get("covered") else "off", r["vis"]) for m, r in sorted(rows.items()))
 
@@ -309,9 +333,9 @@ def classify_square(now, ref, ok, white_square):
     else: state = "empty"
     return state, dict(gl=round(gl, 2), lap=round(lap, 2), dark=round(dark, 2), bright=round(bright, 2))
 
-def read_stop(frame, fit, g, r, ref):
+def read_stop(frame, fit, g, r, ref, gray=None):
     """Cut the 8 squares of one stop out of the picture. Returns [(row, col, picture scaled to white = 1, usable mask)] and the white level."""
-    gray = cv2.GaussianBlur(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (0, 0), 1.8).astype(np.float32); raw = []
+    gray = grid.gray_of(frame) if gray is None else gray; raw = []
     for cj in range(2):
         for ci in range(4):
             patch, ok = grid.cut_cell(gray, fit["H"], ci - 2, cj - 1, N, FINGER); raw.append((2 * r + cj, 4 * g + ci, patch, ok))
@@ -338,46 +362,71 @@ def load_ref():
     try: z = np.load(REF_FILE); return z["ref"], z["mask"], int(z["parity"])
     except Exception: return None
 
-def sweep(rig, cal, ref, keep_frames=True):
-    """Visit the 8 stops. Returns (pictures[8][8], masks[8][8], stop log, warnings)."""
-    patches = np.zeros((8, 8, N, N), np.float32); masks = np.zeros((8, 8, N, N), bool); stops = []; warnings = []
-    for n_stop, (g, r) in enumerate(ORDER):
-        key = "%d%d" % (g, r); a_t, b_t = cal["stops"][key]; t0 = time.time()
+class FirstStop(ScanError):
+    """the first picture of a sweep does not show what the stored calibration says it should: the board has to be found again"""
+
+def sweep_order(rig, cal, end=None):
+    """The stops in the order they are visited: ORDER (03 ... 13) or the same backwards. end="lever": finish at stop 03, next to the
+    turn handle, for a scan that is followed by a press. Otherwise start at whichever end is nearer to where the gantry stands
+    (after the human's turn it comes from the handle, so that is 03)."""
+    if end == "lever": return ORDER[::-1]
+    def far(key): a, b = cal["stops"][key]; return abs(rig.A.pos() - a) + abs(rig.B.pos() - b)
+    return list(ORDER) if far("03") <= far("13") else ORDER[::-1]
+
+def sweep(rig, cal, ref, keep_frames=True, order=None, only=None, verified=True):
+    """Visit the stops (all 8, or those named in `only`) in the given order. Returns (pictures[8][8], masks[8][8], stop log, warnings).
+    verified=False: the calibration comes from a file and nothing has checked it since the gantry last moved. The first picture then
+    decides: the grid must show within TRUST px of where the calibration puts it, with the board and the plate where they belong.
+    If not, FirstStop is raised before anything is read. (Until 2026-12-12 a separate look at the parking place did this, and a
+    gantry that was not parked there meant finding the board again, 18 s.)"""
+    patches = np.zeros((8, 8, N, N), np.float32); masks = np.zeros((8, 8, N, N), bool); stops = []; warnings = []; first = True
+    for g, r in (order or ORDER):
+        key = "%d%d" % (g, r); a_t, b_t = cal["stops"][key]; t0 = time.time(); check = first and not verified
+        if only and key not in only: continue
         rig.goto("B", b_t); rig.goto("A", a_t)
         for attempt in range(3):
             frame, fit = rig.see(prior=(XC, TY[r]))
             if not board_seen(fit): frame, fit = rig.see()                      # further off than expected: look again without assumptions
-            if not board_seen(fit): raise ScanError("no board in view at stop %s" % key)
+            if not board_seen(fit): raise (FirstStop if check else ScanError)("no board in view at stop %s" % key)
             ex = fit["centre"][0] - XC; ey = fit["centre"][1] - TY[r]
+            if check and attempt == 0 and (abs(ex) > TRUST or abs(ey) > TRUST): raise FirstStop("at stop %s the grid shows %.0f, %.0f px from where the stored calibration puts it" % (key, ex, ey))
             if (abs(ex) <= TOL and abs(ey) <= TOL) or attempt == 2: break
             if abs(ex) > TOL: rig.goto("B", rig.B.pos() + ex / PXDEG["B"])
             if abs(ey) > TOL: rig.goto("A", rig.A.pos() - ey / PXDEG["A"])
         if abs(ex) > TOL + 12 or abs(ey) > TOL + 12: warnings.append("stop %s: grid still %.0f, %.0f px off after corrections" % (key, ex, ey))
         cal["stops"][key] = [round(rig.A.pos() - 0.7 * ey / PXDEG["A"], 1), round(rig.B.pos() + 0.7 * ex / PXDEG["B"], 1)]     # land closer next time
-        if n_stop == 0: WHITE_PARITY[0] = ref[2] if ref else find_white_parity(frame, fit, g, r)
-        rows = rows_seen(frame, fit)                         # the two rows must be board; at the two ends of the board the strip beyond them must not be
-        if not row_on_board(frame, fit, rows, -1) or not row_on_board(frame, fit, rows, 0) or (r == 3 and (not row_past_board(frame, fit, rows, 1) or not is_plate(frame, fit, 1))) or (r == 0 and not row_past_board(frame, fit, rows, -2)):
+        if first: WHITE_PARITY[0] = ref[2] if ref else find_white_parity(frame, fit, g, r)
+        gray = grid.gray_of(frame)                           # made once, used by all the checks and by the cutting-out below
+        rows = rows_seen(frame, fit, gray)                   # the two rows must be board; at the two ends of the board the strip beyond them must not be
+        if not row_on_board(frame, fit, rows, -1, gray) or not row_on_board(frame, fit, rows, 0, gray) or (r == 3 and (not row_past_board(frame, fit, rows, 1, gray) or not is_plate(frame, fit, 1, gray))) or (r == 0 and not row_past_board(frame, fit, rows, -2, gray)):
             cv2.imwrite(os.path.join(FRAME_DIR, "scan_abort_%s.jpg" % key), frame)
-            raise ScanError("stop %s: the board is not where it should be in the picture (%s). Stopped here; nothing further was moved" % (key, rows_text(rows)))
-        squares, white = read_stop(frame, fit, g, r, ref[0] if ref else None)
+            raise (FirstStop if check else ScanError)("stop %s: the board is not where it should be in the picture (%s). Stopped here; nothing further was moved" % (key, rows_text(rows)))
+        if check and g == 0:                                 # sideways the grid fixes the position only to within a whole square: at the h-file stops the grey plate beside the board must show left of the fourth column line
+            side = left_margin(gray, fit)
+            if side is not None and side < 0.45: raise FirstStop("stop %s: left of the board's edge the picture shows squares, not the plate (%.2f plate-grey): the carriage is not where the calibration says" % (key, side))
+        first = False
+        squares, white = read_stop(frame, fit, g, r, ref[0] if ref else None, gray)
         for row, col, patch, ok in squares: patches[row, col] = patch; masks[row, col] = ok
         if keep_frames: cv2.imwrite(os.path.join(FRAME_DIR, "scan_%s.jpg" % key), frame, [cv2.IMWRITE_JPEG_QUALITY, 88])
-        stops.append(dict(stop=key, A=rig.A.pos(), B=rig.B.pos(), off_px=[round(ex, 1), round(ey, 1)], tilt=fit["theta"], square_px=round(fit["Ploc"], 1), fit_rms=fit["rms"], white=round(white, 1), tries=attempt + 1, secs=round(time.time() - t0, 2)))
+        stops.append(dict(stop=key, g=g, r=r, A=rig.A.pos(), B=rig.B.pos(), off_px=[round(ex, 1), round(ey, 1)], tilt=fit["theta"], square_px=round(fit["Ploc"], 1), fit_rms=fit["rms"], white=round(white, 1), tries=attempt + 1, secs=round(time.time() - t0, 2)))
         log("  stop %s  A %5d  B %5d  off %5.1f %5.1f px  square %.0f px  fit %.1f px  %d look(s)  %.1fs" % (key, rig.A.pos(), rig.B.pos(), ex, ey, fit["Ploc"], fit["rms"], attempt + 1, time.time() - t0))
     cal["park"] = [rig.A.pos(), rig.B.pos()]; save_cal(cal)
     return patches, masks, stops, warnings
 
 def ready(rig):
     """Make sure the motor positions can be trusted and the gripper is out of the way. Returns the calibration.
-    The stored calibration is only used when nothing can have changed: same power-up, the motors still where the last run parked them
-    (next to the basket), and the picture there shows what it should (grid in place, two board rows, then the plate). Otherwise the
-    board is found again, step by step and by camera (calibrate)."""
+    The stored calibration is only used when it is from this power-up and the picture at the parking place (the back stop where the
+    last sweep ended) shows what it should: grid in place, two board rows, then the plate. Otherwise the board is found again, step
+    by step and by camera (calibrate). Used before a move; a scan checks the calibration on its own first picture (scan_board)."""
     cal = load_cal(); clear_view(rig)
     if cal:
-        park = cal.get("park"); moved = park is None or abs(rig.A.pos() - park[0]) > 30 or abs(rig.B.pos() - park[1]) > 30
-        ok, dx, dy = (False, None, None) if moved else where(rig, cal)
+        park = cal.get("park"); ok, dx, dy = False, None, None
+        if park is not None:
+            if abs(rig.A.pos() - park[0]) > 30 or abs(rig.B.pos() - park[1]) > 30:      # somewhere else (a move that ended early, a step that was stopped): go to the parking place by the stored numbers and let the picture there decide. (Until 2026-12-12 this alone meant finding the board again.)
+                set_limits(rig, cal); log("gantry is not where the last run left it: going there to check the stored calibration"); rig.goto("B", park[1]); rig.goto("A", park[0])
+            ok, dx, dy = where(rig, cal)
         if ok: set_limits(rig, cal)
-        else: log("stored calibration not trusted (%s): finding the board again" % ("gantry is not where the last run left it" if moved else "picture off by %s, %s px or back edge not seen" % (dx, dy))); cal = None
+        else: log("stored calibration not trusted (%s): finding the board again" % ("no parking place on record" if park is None else "picture off by %s, %s px or back edge not seen" % (dx, dy))); cal = None
     return cal or calibrate(rig)
 
 def save_reference(rig=None):
@@ -391,18 +440,30 @@ def save_reference(rig=None):
     finally:
         if own: rig.close()
 
-def scan_board(rig=None):
-    """Full sweep of the board. Returns a dict: squares (8 x 8 of "empty" / "white" / "black"), text, details, stops, warnings, seconds."""
+def scan_board(rig=None, end=None, only=None, fresh=False):
+    """Sweep of the board. Returns a dict: squares (8 x 8 of "empty" / "white" / "black"), text, details, stops, warnings, seconds.
+    end, only: see sweep_order and sweep; with `only`, the squares of the stops that were not visited are None ("?" in the text).
+    fresh: find the board again first. Otherwise the stored calibration of this power-up is used, and the first picture of the sweep
+    checks it; if that picture disagrees, the board is found again and the whole board is swept."""
     own = rig is None; rig = rig or Rig(); t0 = time.time()
     try:
         ref = load_ref()
         if ref is None: raise ScanError("no empty-board reference yet: clear the board and run  python3 boardscan.py reference")
-        cal = ready(rig); patches, masks, stops, warnings = sweep(rig, cal, ref)
+        clear_view(rig); cal = None if fresh else load_cal(); verified = cal is None
+        if cal is None: cal = calibrate(rig)
+        else:
+            set_limits(rig, cal)
+            if rig.A.pos() < cal["A_back"] - 60: rig.goto("A", cal["A_back"])      # standing at the turn handle, behind the board: the bridge comes forward first, away from the raised handle, before the carriage moves
+        try: patches, masks, stops, warnings = sweep(rig, cal, ref, order=sweep_order(rig, cal, end), only=only, verified=verified)
+        except FirstStop as e:
+            log("stored calibration not trusted (%s): finding the board again" % e); cal = calibrate(rig)
+            patches, masks, stops, warnings = sweep(rig, cal, ref, order=sweep_order(rig, cal, end))
+        seen = {(2 * st["r"] + j, 4 * st["g"] + i) for st in stops for j in range(2) for i in range(4)}
         squares = [[None] * 8 for _ in range(8)]; details = [[None] * 8 for _ in range(8)]
         for row in range(8):
             for col in range(8):
-                squares[row][col], details[row][col] = classify_square(patches[row, col], ref[0][row, col], masks[row, col] & ref[1][row, col], (row + col) % 2 == ref[2])
-        text = ["".join({"empty": ".", "white": "w", "black": "b"}[s] for s in rw) for rw in squares]
+                if (row, col) in seen: squares[row][col], details[row][col] = classify_square(patches[row, col], ref[0][row, col], masks[row, col] & ref[1][row, col], (row + col) % 2 == ref[2])
+        text = ["".join({"empty": ".", "white": "w", "black": "b", None: "?"}[s] for s in rw) for rw in squares]
         result = dict(ok=not warnings, squares=squares, text=text, details=details, stops=stops, warnings=warnings, seconds=round(time.time() - t0, 1), when=time.strftime("%Y-%m-%d %H:%M:%S"))
         json.dump(result, open(LAST_JSON, "w")); draw(patches, squares, details, LAST_JPG)
         return result
@@ -415,29 +476,34 @@ def draw(patches, squares, details, path):
     for row in range(8):
         for col in range(8):
             t = cv2.resize(np.clip(patches[row, col] * 215, 0, 255).astype(np.uint8), (k, k), interpolation=cv2.INTER_LINEAR); t = cv2.cvtColor(t, cv2.COLOR_GRAY2BGR)
-            if squares is not None:
+            if squares is not None and squares[row][col] is not None:
                 s = squares[row][col]; d = details[row][col]
                 if s != "empty": cv2.rectangle(t, (2, 2), (k - 3, k - 3), (0, 200, 255) if s == "white" else (255, 80, 0), 3); cv2.putText(t, s[0].upper(), (8, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 255), 2)
                 cv2.putText(t, "%.2f %.2f" % (d["gl"], d["lap"]), (6, k - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 255), 1)
             img[row * k:(row + 1) * k, col * k:(col + 1) * k] = t
     cv2.imwrite(path, img, [cv2.IMWRITE_JPEG_QUALITY, 90])
 
-if __name__ == "__main__":
-    cmd = sys.argv[1] if len(sys.argv) > 1 else "scan"; code = 0; rig = None
+def cli(argv, rig=None):
+    """The command line. With a Rig handed in (robot_worker.py) that one is used and left open. Returns the exit code."""
+    cmd = argv[0] if argv else "scan"; code = 0; own = rig is None
     try:
+        if own: rig = Rig()
         if cmd == "calibrate":
-            rig = Rig(); clear_view(rig); cal = calibrate(rig); print(json.dumps(cal), flush=True)
+            clear_view(rig); cal = calibrate(rig); print(json.dumps(cal), flush=True)
         elif cmd == "where":
-            rig = Rig(); cal = load_cal(); print("calibration:", cal and {k: cal[k] for k in ("when", "B_stop", "B_left", "A_back")}, "| A %d B %d" % (rig.A.pos(), rig.B.pos()), "| picture agrees:", where(rig, cal) if cal else None, flush=True)
+            cal = load_cal(); print("calibration:", cal and {k: cal[k] for k in ("when", "B_stop", "B_left", "A_back")}, "| A %d B %d" % (rig.A.pos(), rig.B.pos()), "| picture agrees:", where(rig, cal) if cal else None, flush=True)
         elif cmd == "reference":
-            print(json.dumps(save_reference()), flush=True)
+            print(json.dumps(save_reference(rig)), flush=True)
         else:
-            res = scan_board()
+            opt = dict(a.split("=", 1) for a in argv[1:] if "=" in a)
+            res = scan_board(rig, end=opt.get("end"), only=set(opt["only"].split(",")) if opt.get("only") else None, fresh="fresh" in argv[1:])
             print("\n".join("  row %d  %s" % (i, " ".join(t)) for i, t in enumerate(res["text"]))); print("        (col 0 on the left)   %.1f s   warnings: %s" % (res["seconds"], res["warnings"] or "none"), flush=True)
     except ScanError as e:
         print("SCAN ERROR:", e, flush=True); code = 2
     except BaseException:
         import traceback; traceback.print_exc(); sys.stderr.flush(); code = 1
     finally:
-        if rig is not None: rig.close()                     # motors are always released, whatever happened
-    os._exit(code)
+        if own and rig is not None: rig.close()             # motors are always released, whatever happened
+    return code
+
+if __name__ == "__main__": os._exit(cli(sys.argv[1:]))

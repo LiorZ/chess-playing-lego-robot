@@ -19,6 +19,7 @@ Stored examples: frames/lever_new_down.jpg and frames/lever_new_up.jpg.
 """
 import sys, os, json, time, cv2, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import boardscan as bs                # (no camera or motor board is opened by this: that happens when a Rig is made)
 
 ROI = (280, 480, 620, 720)           # x0, y0, x1, y1 in the 1280 x 720 whole-view picture: where the handle's red piece shows (camera as mounted on 2026-12-11)
 PLATE = (480, 345, 900, 490)         # the dark brown plate next to it: must look like the plate, else the camera is not looking at this corner (or something is in the way)
@@ -131,7 +132,7 @@ def press(rig, cal=None):
     """Press the handle down. Start: gripper up, fingers folded back. Ends in the watching position."""
     import boardscan as bs
     from motion import fast_move
-    f = bs.finger_pos(rig)[0]
+    LAST_PRESS.clear(); f = bs.finger_pos(rig)[0]
     if abs(f - bs.D_WIDE) > 40: raise RuntimeError("fingers are not folded back (at %d)" % f)
     to_corner(rig, cal)
     v = supply_volts()
@@ -199,63 +200,62 @@ def home(rig):
         for ax, d in ((rig.A, 450.0), (rig.B, 450.0)): p0 = ax.pos(); fast_move(ax, p0 + d, cap=0.7, vmax=400); ax.coast(); time.sleep(0.2)
     cal = bs.calibrate(rig); to_corner(rig, cal); return look()
 
-if __name__ == "__main__":
-    cmd = sys.argv[1] if len(sys.argv) > 1 else "state"; code = 0
+def cli(argv, rig=None):
+    """The command line: classify FILE... | state | corner [name] | home | press | wait [seconds] [stay] | turn [seconds].
+    With a Rig handed in (robot_worker.py) that one is used and left open. Returns the exit code:
+    0 done (home: handle read as up or down; wait: handle up), 2 press not confirmed, 4 wait: time limit reached, 5 home: handle not readable, 1 error."""
+    cmd = argv[0] if argv else "state"; code = 0; own = rig is None
     if cmd == "classify":
-        for f in sys.argv[2:]: print(f, classify(cv2.imread(f)))
-        sys.exit(0)
-    if cmd == "home":
-        import boardscan as bs
-        rig = bs.Rig(); code = 0
-        try: res = home(rig); log("home: handle %s (red %d, row %s, plate %.2f)" % res); print(json.dumps(res), flush=True); code = 0 if res[0] in ("up", "down") else 5
-        except Exception:
-            import traceback; traceback.print_exc(); code = 1
+        for f in argv[1:]: print(f, classify(cv2.imread(f)))
+        return 0
+    import boardscan as bs, csicam
+    try:
+        if cmd == "state" and own:                               # camera only, nothing else is started
+            cam = csicam.Cam(zoom=1.0); frame, w, d = cam.grab_stable(thr=2.0); cam.close(); cv2.imwrite(os.path.join(HERE, "frames", "lever_state.jpg"), frame); print(json.dumps(classify(frame)), flush=True); return 0
+        if own: rig = bs.Rig()
+        if cmd == "state":
+            rig.cam.set_zoom(1.0); frame, w, d = rig.cam.grab_stable(thr=2.0); print(json.dumps(classify(frame)), flush=True)
+        elif cmd == "home":
+            res = home(rig); log("home: handle %s (red %d, row %s, plate %.2f)" % res); print(json.dumps(res), flush=True); code = 0 if res[0] in ("up", "down") else 5
+        elif cmd == "corner":                                    # gantry to the watching position (gripper must be up), one picture
+            cal = bs.load_cal(); bs.clear_view(rig); print("corner at", to_corner(rig, cal), "calibration", cal and (cal["A_back"], cal["B_left"]), flush=True); rig.cam.set_zoom(1.0); frame, w, d = rig.cam.grab_stable(thr=2.0)
+            cv2.imwrite(os.path.join(HERE, "frames", (argv[1] if len(argv) > 1 else "lever_corner") + ".jpg"), frame); print(json.dumps(classify(frame)), flush=True)
+        else:
+            limit = float(argv[1]) if len(argv) > 1 else None
+            rig.cam.set_zoom(1.0); rig.cam.low_light(True)
+            if cmd in ("press", "turn"):
+                cal = bs.load_cal(); bs.clear_view(rig); rig.cam.set_zoom(1.0); to_corner(rig, cal)
+                first = rig.cam.grab(); before = classify(first); fb = os.path.join(HERE, "frames", "lever_before_press.jpg")
+                if os.path.exists(fb): os.replace(fb, fb.replace(".jpg", "_prev.jpg"))       # the two last "before" pictures are kept: a first press and its repeat can be compared
+                cv2.imwrite(fb, first); log("before pressing: handle %s (red %d, row %s, plate %.2f)" % before); hist = dict(when=time.strftime("%Y-%m-%d %H:%M:%S"), before=before[0], right_mm=PRESS_RIGHT_MM, edge_x_arrival=edge_col(first), after=None)
+                try: press(rig, cal)
+                finally:
+                    hist.update(LAST_PRESS)
+                    try: frame, w, d = rig.cam.grab_stable(thr=2.0); after = classify(frame); hist["after"] = after[0]; hist["edge_x_after"] = edge_col(frame)
+                    except Exception: pass
+                    try: open(os.path.join(HERE, "press_history.jsonl"), "a").write(json.dumps(hist) + "\n")       # one line per press: a first press that did not take can be compared with the repeat that did
+                    except Exception: pass
+                cv2.imwrite(os.path.join(HERE, "frames", "lever_after_press.jpg"), frame); log("after pressing: handle %s (red %d, row %s, plate %.2f)" % after)
+                if after[0] == "dark": log("too dark to see whether the handle went down: taking it as pressed")
+                elif after[0] != "down": log("PRESS NOT CONFIRMED: the handle does not show as down"); code = 2
+            if cmd in ("wait", "turn") and code == 0:
+                wcal = bs.load_cal()
+                def resettle(frame):
+                    row = strip_row(frame)
+                    if wcal and row is not None and abs(row - WATCH_ROW) > 8:
+                        log("  the view stands %+d rows off: setting the bridge again by camera" % (row - WATCH_ROW)); settle(rig, base=wcal["A_back"] + WATCH_A); rig.cam.set_zoom(1.0)
+                got = wait_for_turn(rig.cam, limit, resettle=resettle); log("ROBOT'S TURN: the handle is up" if got else "time limit reached, the handle is still not up"); code = 0 if got else 4
+                cal = bs.load_cal()
+                if got and cal and "stay" not in argv:           # to the first stop of the scan that follows (03, the one next to the handle). Bridge first: away from the raised handle. (Until 2026-12-12 the gantry went to the far back corner here, and the scan then came all the way back.)
+                    a3, b3 = cal["stops"]["03"]; rig.cam.low_light(False); rig.cam.set_zoom(csicam.ZOOM); rig.goto("A", a3); rig.goto("B", b3)
+    except Exception:
+        import traceback; traceback.print_exc(); code = 1
+        if rig is not None:
             for m in (rig.A, rig.B, rig.C):
                 try: m.coast()
                 except Exception: pass
-        finally: rig.close()
-        os._exit(code)
-    if cmd == "corner":                                      # gantry to the watching position (gripper must be up), one picture
-        import boardscan as bs
-        rig = bs.Rig(); cal = bs.load_cal(); bs.clear_view(rig); print("corner at", to_corner(rig, cal), "calibration", cal and (cal["A_back"], cal["B_left"]), flush=True); rig.cam.set_zoom(1.0); frame, w, d = rig.cam.grab_stable(thr=2.0); name = sys.argv[2] if len(sys.argv) > 2 else "lever_corner"
-        cv2.imwrite(os.path.join(HERE, "frames", name + ".jpg"), frame); print(json.dumps(classify(frame)), flush=True); rig.close(); os._exit(0)
-    if cmd == "state":
-        from csicam import Cam
-        cam = Cam(zoom=1.0); frame, w, d = cam.grab_stable(thr=2.0); cam.close(); cv2.imwrite(os.path.join(HERE, "frames", "lever_state.jpg"), frame); print(json.dumps(classify(frame)), flush=True); os._exit(0)
-    import boardscan as bs
-    limit = float(sys.argv[2]) if len(sys.argv) > 2 else None
-    rig = bs.Rig()
-    try:
-        rig.cam.set_zoom(1.0); rig.cam.low_light(True)
-        if cmd in ("press", "turn"):
-            cal = bs.load_cal(); bs.clear_view(rig); rig.cam.set_zoom(1.0); to_corner(rig, cal)
-            first = rig.cam.grab(); before = classify(first); fb = os.path.join(HERE, "frames", "lever_before_press.jpg")
-            if os.path.exists(fb): os.replace(fb, fb.replace(".jpg", "_prev.jpg"))       # the two last "before" pictures are kept: a first press and its repeat can be compared
-            cv2.imwrite(fb, first); log("before pressing: handle %s (red %d, row %s, plate %.2f)" % before); hist = dict(when=time.strftime("%Y-%m-%d %H:%M:%S"), before=before[0], right_mm=PRESS_RIGHT_MM, edge_x_arrival=edge_col(first), after=None)
-            try: press(rig, cal)
-            finally:
-                hist.update(LAST_PRESS)
-                try: frame, w, d = rig.cam.grab_stable(thr=2.0); after = classify(frame); hist["after"] = after[0]; hist["edge_x_after"] = edge_col(frame)
-                except Exception: pass
-                try: open(os.path.join(HERE, "press_history.jsonl"), "a").write(json.dumps(hist) + "\n")       # one line per press: a first press that did not take can be compared with the repeat that did
-                except Exception: pass
-            cv2.imwrite(os.path.join(HERE, "frames", "lever_after_press.jpg"), frame); log("after pressing: handle %s (red %d, row %s, plate %.2f)" % after)
-            if after[0] == "dark": log("too dark to see whether the handle went down: taking it as pressed")
-            elif after[0] != "down": log("PRESS NOT CONFIRMED: the handle does not show as down"); code = 2
-        if cmd in ("wait", "turn") and code == 0:
-            wcal = bs.load_cal()
-            def resettle(frame):
-                row = strip_row(frame)
-                if wcal and row is not None and abs(row - WATCH_ROW) > 8:
-                    log("  the view stands %+d rows off: setting the bridge again by camera" % (row - WATCH_ROW)); settle(rig, base=wcal["A_back"] + WATCH_A); rig.cam.set_zoom(1.0)
-            got = wait_for_turn(rig.cam, limit, resettle=resettle); log("ROBOT'S TURN: the handle is up" if got else "time limit reached, the handle is still not up"); code = 0 if got else 4
-            cal = bs.load_cal()
-            if got and cal and cal.get("park") and "stay" not in sys.argv:      # back to where the scan and the moves expect to find the gantry (bridge first: away from the raised handle)
-                rig.cam.set_zoom(__import__("csicam").ZOOM); rig.goto("A", cal["park"][0]); rig.goto("B", cal["park"][1])
-    except Exception:
-        import traceback; traceback.print_exc(); code = 1
-        for m in (rig.A, rig.B, rig.C):
-            try: m.coast()
-            except Exception: pass
-    finally: rig.close()
-    os._exit(code)
+    finally:
+        if own and rig is not None: rig.close()
+    return code
+
+if __name__ == "__main__": os._exit(cli(sys.argv[1:]))

@@ -1,0 +1,117 @@
+# Chess robot
+
+A LEGO gantry robot that plays chess against a person on a real board. It is the MOC-172438 "Chess Robot" by 3Lego1Math,
+converted from the LEGO hub to a Raspberry Pi 3A+ with a Build HAT and a camera. The robot plays black. It sees the board with
+the camera, picks its move with the Stockfish engine, moves the pieces with a gripper, puts captured pieces in a basket and
+presses a turn handle when it has moved.
+
+Everything is deterministic: rules from python-chess, moves from Stockfish at a fixed depth, and plain picture arithmetic for
+seeing. No language model or other learned model is involved.
+
+![The board as rendered from the model](docs/images/chess_board_render.png)
+
+## How a game goes
+
+1. Power up. The arm goes to the turn handle behind the h8 corner and waits. Handle **up** means it is the robot's turn,
+   **down** the human's.
+2. Set up the pieces, play white's first move, lift the handle.
+3. The robot scans the board, works out which legal move was played, thinks, makes its move (a captured piece goes to the
+   basket first; castling moves king and rook), scans again to check, and presses the handle down.
+4. If the board is not what it should be (a fallen piece, an unclear move, a robot move gone wrong) the robot does not play. It
+   says on the web page what is wrong, presses the handle, and carries on from what it finds when the handle is lifted again.
+
+The web page at `http://<robot>:8080` shows the position, the robot's messages, who is playing, the engine settings (level 0 to
+20, fixed depth or seconds per move), "New game" and "Reset robot", and every game ever played for review and PGN download.
+
+Not built yet: a robot pawn promoting. The robot needs light to see the board and the handle.
+
+## Hardware
+
+| Part | Role |
+|---|---|
+| Raspberry Pi 3A+ with Build HAT | on a printed carrier in place of the LEGO hub; Raspberry Pi OS 12 (bookworm), Python 3.11 |
+| Motor A | the bridge: toward the front of the board (+) or toward the basket (-), about 7 motor degrees per mm |
+| Motor B | the carriage on the bridge: toward the a-file (+) or toward the h-file (-) |
+| Motor C | the gripper lift: up is minus, about 6 motor degrees per mm |
+| Motor D | the gripper fingers |
+| Camera Module 3 | on the carriage, looking down, turned half round and tilted about 10 degrees toward the basket |
+
+Model files and printed parts are in `hardware/` (see `hardware/README.md`); how the Pi is fitted is in
+`docs/Chess_Robot_Pi_Conversion_Instructions.pdf`.
+
+**Take care:** the bridge has no stop at the back end of its rail. Pushed past it, it twists and comes off. The software
+never drives it there by feel, only to positions found by camera; do not push it there by hand either.
+
+## The board as the programs see it
+
+Row 0 is white's first rank (the front), row 7 the eighth rank (next to the basket). Column 0 is the h-file (the side where the
+carriage has its end stop), column 7 the a-file. Pictures are shown the same way: front on top, h-file on the left.
+
+## What is in this repository
+
+```
+robot/        everything that runs on the Pi, all in one folder there (~/chessbot)
+  chess_server.py    the service: game flow, web interface, game database (SQLite)
+  chess_page.html    the web page
+  robot_worker.py    the hardware program that stays running; carries out the steps the service asks for
+  boardscan.py       finds the board, sweeps the camera over it in 8 stops, says what is on every square
+  grid.py            finds the lines between the squares in a picture
+  mover.py           picks a piece up and puts it down on another square, on a route clear of other pieces
+  capture.py         takes a captured piece to the basket
+  revgrab.py         the reverse grip used for that
+  lever.py           the turn handle: go there, read it, press it, wait for it
+  toboard.py         from the handle corner onto the board after power-up
+  motion.py          closed-loop motor moves
+  csicam.py          the camera
+  chess-robot.service   systemd unit
+tools/        calibration and test helpers, run by hand on the Pi (they are copied into the same folder)
+archive/      one-off experiment scripts from building the robot; kept for the record, not maintained, may no longer run
+hardware/     LDraw models and printed parts
+docs/         the Pi conversion instructions
+deploy.sh     copies robot/ and tools/ to the Pi
+VERSION, CHANGELOG.md
+```
+
+Each robot program can still be run by itself on the Pi for tests, for example `python3 boardscan.py scan` or
+`python3 lever.py state`, but only while the service is stopped: one program at a time can hold the motor board and the camera.
+
+## Setting up a Pi
+
+Packages (Raspberry Pi OS 12): `python3-opencv`, `python3-numpy`, `python3-picamera2`, `python3-build-hat`, `stockfish`, and
+python-chess 2.0.0 (`pip install chess`, or unpack its wheel into `~/.local/lib/python3.11/site-packages`). The serial port must
+be enabled for the Build HAT and the camera connected to the ribbon port.
+
+```
+./deploy.sh                                   # copy the programs to ~/chessbot on the Pi
+scp robot/chess-robot.service <pi>:           # then, on the Pi:
+sudo cp chess-robot.service /etc/systemd/system/ && sudo systemctl enable --now chess-robot
+```
+
+Once, with the board **empty**: stop the service and run `python3 boardscan.py reference`. This stores a picture of every empty
+square (`scan_ref.npz`), which later scans compare against. It has to be repeated if the camera or the lighting changes much.
+The position of the board is found by camera after every power-up; nothing else needs calibrating by hand.
+
+## Deploying a change
+
+```
+CHESS_ROBOT_KEY=/path/to/key ./deploy.sh --restart
+```
+
+`CHESS_ROBOT_HOST` (default `lior@chess-robot`) and `CHESS_ROBOT_DIR` (default `chessbot`) can be set the same way. The files are
+syntax-checked on the Pi before they replace the running ones. The game in progress is in the database and carries on after
+the restart: the arm goes to the handle, scans the board and presses the handle if it is white's turn.
+
+What the robot writes while it runs stays on the Pi and is not in git: the game database `games.db`, the calibration of the
+current power-up, the empty-board reference, the last pictures (`frames/`), and the output of the last run of each step
+(`last_*.out`, the first place to look when something went wrong; `server.log` has the service's own messages).
+
+## Versions
+
+`VERSION` holds the release number; `CHANGELOG.md` says what changed; every release is a git tag. The web page shows the
+installed version and commit under the engine settings.
+
+## Credits and licences
+
+The robot is a conversion of MOC-172438 by 3Lego1Math; the LEGO design and its building instructions are his. The camera
+adaptor in `hardware/printed/third_party/` is by ralphius. No licence has been chosen for the code in this repository yet;
+choose one, and check the terms of the two designs above, before making the repository public.

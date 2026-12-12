@@ -1,0 +1,31 @@
+# Changelog
+
+Release numbers follow MAJOR.MINOR.PATCH. The number lives in the file `VERSION`; every release is a git tag `vX.Y.Z`.
+`deploy.sh` writes the number and the git commit to `VERSION` on the Pi, and the web page shows it under the engine settings.
+
+## 0.2.0 - 2026-12-12
+
+Faster turns. Measured on the robot: a scan of the whole board takes about 20 s instead of about 50 s, a press about 30 s
+instead of about 60 s.
+
+- **One hardware program that stays running** (`robot/robot_worker.py`). Until now every step (home, scan, move, capture, press,
+  wait) was its own program and spent about 24 s loading libraries and starting the motor board and the camera before anything
+  moved. The service now starts that program once and hands it the steps. If it cannot be started, each step falls back to
+  running as its own program, as before. `chess_server.py --no-worker` forces the old way.
+- **Scan: no separate position check, no trip across the board.** After the handle is lifted the arm goes to the scan stop next to
+  the handle, and the sweep starts there; its first picture doubles as the check of the stored calibration. A scan that is
+  followed by a press runs the other way round and ends next to the handle.
+- **Scan: finding the board again only when the picture disagrees.** A gantry that was not at its parking place (a move that
+  ended early) used to mean 18 s of finding the board again. Now the stored calibration is tried first.
+- **Scan: the picture is prepared once per stop** instead of once per check.
+- **Setting "After the robot's own move"** (web page, Engine card): look at the whole board again (default), or only at the stops
+  that hold the squares the move touched. Captures and castling always get the whole board.
+- **Lever:** the gripper comes down 6 mm from the carriage end stop (was 8 mm); every press is recorded in
+  `press_history.jsonl` on the Pi; while waiting, the bridge is set again by camera if the handle reads neither up nor down.
+- The command line of every robot program is now a function (`cli`) that the worker and the stand-alone program share.
+- `deploy.sh`, `VERSION`, this file.
+
+## 0.1.0 - 2026-12-12
+
+The code as it ran on the robot when the repository was started: game service with web page and game database, board scan by
+camera, moves, captures to the basket, castling, the turn lever. See the README for what it does.

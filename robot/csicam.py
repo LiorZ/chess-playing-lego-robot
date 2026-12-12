@@ -21,17 +21,19 @@ def principal_point(z=None, h=720):
 
 class Cam:
     def __init__(self, w=1280, h=720, zoom=None, lens=None, warmup=1.2, **_ignored):
-        self.crop = crop_for(float(zoom or ZOOM))
+        self.zoom = float(zoom or ZOOM); self.low = False; self.crop = crop_for(self.zoom)
         self.p = Picamera2()
         cfg = self.p.create_video_configuration(main={"size": (w, h), "format": "RGB888"}, sensor={"output_size": (2304, 1296), "bit_depth": 10}, buffer_count=2,
                                                 controls={"ScalerCrop": self.crop, "AfMode": 0, "LensPosition": float(LENS if lens is None else lens), "FrameRate": 30})
         self.p.configure(cfg); self.p.start(); time.sleep(warmup)            # let the exposure settle
     def set_zoom(self, z):
         """change how much of the sensor picture is used (1 = everything the lens sees), for looking around; the scale changes with it"""
-        self.crop = crop_for(float(z)); self.p.set_controls({"ScalerCrop": self.crop}); time.sleep(0.5)
+        if abs(float(z) - self.zoom) < 1e-6: return             # already there (the long-running worker sets it at the start of every step)
+        self.zoom = float(z); self.crop = crop_for(self.zoom); self.p.set_controls({"ScalerCrop": self.crop}); time.sleep(0.5)
     def low_light(self, on=True):
         """let the exposure run up to a fifth of a second (for watching the handle in a dim room; too slow for looking at the board between moves)"""
-        self.p.set_controls({"FrameDurationLimits": (33333, 200000) if on else (33333, 33333)}); time.sleep(0.8)
+        if bool(on) == self.low: return
+        self.low = bool(on); self.p.set_controls({"FrameDurationLimits": (33333, 200000) if on else (33333, 33333)}); time.sleep(0.8)
     def set_lens(self, lens): self.p.set_controls({"AfMode": 0, "LensPosition": float(lens)}); time.sleep(0.6)
     def _frame(self):
         f = self.p.capture_array("main"); return f[::-1, ::-1] if TURNED else f
