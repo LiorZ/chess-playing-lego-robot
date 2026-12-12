@@ -29,7 +29,7 @@ BASKET_X = (3.3, 5.0)          # where a piece may be let go, in squares from th
 DROP_DOWN = 0.15               # the gripper comes down this share of the piece's grip depth (about 1 cm) before it lets go. It was 0.45 (3 cm) until 2026-12-11: coming back up from there the gripper was held back by something in or on the basket, the lift drive slipped, and the gripper then travelled 18 mm lower than the software believed and ran into the king
 
 class NoRoute(Exception): pass
-HAND_ONLY = ("queen",)     # pieces the robot does not take to the basket itself yet: the human is asked to take them off, as when there is no free way. The queen: on 2026-12-12 the reversed fingers failed three times to take the white queen from d3, with the common opening, with a 100 degrees wider one, and 4 mm deeper between the fingers. Each time they met her (88 to 102 motor degrees before the point where they meet when empty), then closed on past that point, and she was not lifted but pushed about 5 mm toward the a-file. So one finger reaches her and the other does not: the reverse grip point, set by eye with pawns held low, is probably off sideways for a piece held 23 mm higher. Needs a tuning session with someone watching (the camera does not see the reverse grip: it looks 6 cm further forward)
+HAND_ONLY = ()             # kinds of piece the robot does not take to the basket itself: the human is asked to take them off, as when there is no free way. Empty now. (The queen was on it for half an hour on 2026-12-12, until watched tries showed that the wider finger opening, revgrab.REV_APPROACH_TALL, is all she needs.)
 
 def plan(board, sq):
     """How to get the piece standing on sq into the basket. board = {(row, col): kind} with the piece on it.
@@ -81,9 +81,6 @@ def to_basket(rig, sq, kind, board):
     if how != "contact" or out["touch"] < drc + 20:
         bs.move_fingers(rig, drc + revgrab.REV_RELEASE, cap=0.45); hand.up(); bs.move_fingers(rig, bs.D_WIDE, cap=0.45)
         raise ScanError("the fingers closed on nothing at (%d, %d) (met at %d; empty they meet at %d)" % (st[0], st[1], out["touch"], drc))
-    if out["grip"] < drc - 40:                                  # they went on closing well past the point where they meet with nothing between them: whatever slowed them first, they are not holding the piece (the white queen on d3, 2026-12-12: met at -494, closed to -691, empty they meet at -582; the empty gripper then went to the basket and back)
-        bs.move_fingers(rig, drc + revgrab.REV_RELEASE, cap=0.45); hand.up(); bs.move_fingers(rig, bs.D_WIDE, cap=0.45)
-        raise ScanError("the fingers closed past the piece on (%d, %d) without holding it (met at %d, closed to %d; empty they meet at %d); it was not lifted" % (st[0], st[1], out["touch"], out["grip"], drc))
     hand.up(); rig.gentle = True; log("  reverse: fingers held the piece at %d, squeezed to %d (empty they meet at %d; gripper %d down)" % (out["touch"], out["grip"], drc, out["down_pick"]))
     per = (cal["stops"]["13"][1] - cal["stops"]["03"][1]) / 4.0     # motor B degrees per square
     if ex != st[1]: rig.goto("B", b + (ex - st[1]) * per)       # sideways along the row, over empty squares, to the file with a free way back

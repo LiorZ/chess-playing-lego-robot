@@ -3,6 +3,15 @@
 Release numbers follow MAJOR.MINOR.PATCH. The number lives in the file `VERSION`; every release is a git tag `vX.Y.Z`.
 `deploy.sh` writes the number and the git commit to `VERSION` on the Pi, and the web page shows it under the engine settings.
 
+## 0.2.5 - 2026-12-12
+
+- **The robot takes queens to the basket again.** Watched tries showed that the wider finger opening for queen and king (0.2.4)
+  is what was needed: with it and the usual grip height she is lifted and held. Gripping her lower made her slip.
+- The "empty grip" check of 0.2.4 is removed. It read the fingers closing past their empty meeting point as "holding nothing",
+  but that is exactly what a good queen grip looks like, and it refused two good grips.
+- `tools/revtry.py`: one slow, watched try at the reverse grab, with the position, opening, depth and squeeze adjustable, for
+  tuning by eye. The piece is lifted and put back, not carried away.
+
 ## 0.2.4 - 2026-12-12
 
 - **The robot does not take a queen to the basket itself for now**: it asks for her to be taken off by hand, then makes its
