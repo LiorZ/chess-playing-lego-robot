@@ -3,6 +3,13 @@
 Release numbers follow MAJOR.MINOR.PATCH. The number lives in the file `VERSION`; every release is a git tag `vX.Y.Z`.
 `deploy.sh` writes the number and the git commit to `VERSION` on the Pi, and the web page shows it under the engine settings.
 
+## 0.2.7 - 2026-12-12
+
+- **Lever: the carriage is checked by camera to stand on its end stop before a press**, and pushed on if it is short. Until now
+  it was taken to be there when a soft step did not go through, which can also be a stiff spot of the drive: the carriage
+  then stood 3 to 8 mm short, the gripper came down that much toward the king side, and the press missed. This is why first
+  presses failed.
+
 ## 0.2.6 - 2026-12-12
 
 - Lever: the gripper comes down 5 mm from the carriage end stop (was 6), 1 mm further toward the lever.

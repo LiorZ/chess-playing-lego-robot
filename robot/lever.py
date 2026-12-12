@@ -87,6 +87,23 @@ def settle(rig, base=None):
         if abs(rig.A.pos() - p0) < 0.3 * abs(step): break
     log("  pressing spot: strip ends at row %s (wanted %d), bridge moved %+.0f deg from the calibrated position" % (row, WATCH_ROW, rig.A.pos() - start)); return row
 
+EDGE_AT_STOP = 441                   # picture column of edge_col() with the carriage on its end stop (437 to 445 in ten presses, 2026-12-12); 6 px = 1 mm
+def to_stop(rig, cal):
+    """Make sure the carriage really stands on its end stop. The soft steps of to_corner end when one of them does not go through,
+    and that can be a stiff spot of the carriage drive short of the stop: on 2026-12-12 16:20 the carriage stood 21 motor degrees
+    (3 mm) short, the camera showed the same 3 mm (edge at column 424), the gripper came down that much toward the king side and
+    the press missed the handle. This is what made a first press fail and its repeat work. The camera decides (the count is
+    used when the picture cannot be read): while the carriage is more than about 1 mm short, it is pushed on in small steps
+    with more power, at most six times."""
+    from motion import fast_move
+    def short():
+        rig.cam.set_zoom(1.0); e = edge_col(rig.cam.grab(settle=0.15))
+        return (EDGE_AT_STOP - e, "camera") if e is not None else ((rig.B.pos() - cal["B_stop"]) * 0.76, "count")      # in picture columns: 0.76 per motor degree
+    gap, by = short(); first = gap; n = 0
+    while gap > 7 and n < 6:
+        p0 = rig.B.pos(); fast_move(rig.B, p0 - 28.0, cap=0.7, vmax=200, tol=5); rig.B.coast(); time.sleep(0.3); n += 1; gap, by = short()
+    if n: log("  carriage stood %.1f mm short of its end stop (by %s): pushed on %d time(s), now %.1f mm" % (first / 6.0, by, n, gap / 6.0))
+
 def to_corner(rig, cal=None):
     """To the watching position: carriage at its end on the h-file side, bridge WATCH_A motor degrees behind the calibrated back stop.
     The carriage end is a real stop and is met softly, in small steps, until a step does not go through. The bridge has NO stop at
@@ -105,7 +122,7 @@ def to_corner(rig, cal=None):
     for k in range(12):
         p0 = rig.B.pos(); pos, ok, secs, top = fast_move(rig.B, p0 - 28.0, cap=0.5, vmax=200, tol=5); rig.B.coast(); time.sleep(0.3)
         if not ok or abs(rig.B.pos() - p0) < 10: break
-    if cal: settle(rig)
+    if cal: settle(rig); to_stop(rig, cal)
     return round(rig.A.pos()), round(rig.B.pos())
 
 def lift(rig):
