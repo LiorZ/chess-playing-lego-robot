@@ -29,6 +29,7 @@ BASKET_X = (3.3, 5.0)          # where a piece may be let go, in squares from th
 DROP_DOWN = 0.15               # the gripper comes down this share of the piece's grip depth (about 1 cm) before it lets go. It was 0.45 (3 cm) until 2026-12-11: coming back up from there the gripper was held back by something in or on the basket, the lift drive slipped, and the gripper then travelled 18 mm lower than the software believed and ran into the king
 
 class NoRoute(Exception): pass
+HAND_ONLY = ("queen",)     # pieces the robot does not take to the basket itself yet: the human is asked to take them off, as when there is no free way. The queen: on 2026-12-12 the reversed fingers failed three times to take the white queen from d3, with the common opening, with a 100 degrees wider one, and 4 mm deeper between the fingers. Each time they met her (88 to 102 motor degrees before the point where they meet when empty), then closed on past that point, and she was not lifted but pushed about 5 mm toward the a-file. So one finger reaches her and the other does not: the reverse grip point, set by eye with pawns held low, is probably off sideways for a piece held 23 mm higher. Needs a tuning session with someone watching (the camera does not see the reverse grip: it looks 6 cm further forward)
 
 def plan(board, sq):
     """How to get the piece standing on sq into the basket. board = {(row, col): kind} with the piece on it.
@@ -111,6 +112,7 @@ def cli(argv, rig=None):
     r, c, kind = int(args[0]), int(args[1]), args[2]; board = mover.board_from_fen(os.environ["MOVER_FEN"])
     if board.get((r, c)) != kind: print("CAPTURE ERROR: the position has %s on (%d, %d), not a %s" % (board.get((r, c)), r, c, kind), flush=True); return 2
     if only_plan: print(json.dumps(plan(board, (r, c))), flush=True); return 0
+    if kind in HAND_ONLY: print("NO ROUTE: the robot does not take a %s to the basket itself yet; nothing was moved" % kind, flush=True); return 4
     if plan(board, (r, c)) is None: print("NO ROUTE: no free way to the basket for the piece on (%d, %d); nothing was moved" % (r, c), flush=True); return 4
     try:
         if own:

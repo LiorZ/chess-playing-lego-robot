@@ -396,7 +396,7 @@ def play_game(gid, eng, fresh):
             if how == "remove":                               # a piece to take, and no free way to the basket: the human takes it off, the robot checks and then moves
                 cap = captured_square(board, mv); gone = board.copy(); gone.remove_piece_at(cap); how = "fail"
                 for attempt in range(3):
-                    say("black plays %s: please take the white %s off %s (the robot has no free way to the basket), then lift the handle" % (san, NAMES[board.piece_type_at(cap)], chess.square_name(cap)), "problem")
+                    say("black plays %s: please take the white %s off %s (the robot cannot take it to the basket itself here), then lift the handle" % (san, NAMES[board.piece_type_at(cap)], chess.square_name(cap)), "problem")
                     press(); wait_up(); seen = scan()
                     if seen is None: continue
                     if not differences(board_map(after), seen)[0]: how = "ok"; note = (note + " " if note else "") + "made by hand"; break

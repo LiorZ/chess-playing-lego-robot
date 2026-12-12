@@ -3,12 +3,20 @@
 Release numbers follow MAJOR.MINOR.PATCH. The number lives in the file `VERSION`; every release is a git tag `vX.Y.Z`.
 `deploy.sh` writes the number and the git commit to `VERSION` on the Pi, and the web page shows it under the engine settings.
 
+## 0.2.4 - 2026-12-12
+
+- **The robot does not take a queen to the basket itself for now**: it asks for her to be taken off by hand, then makes its
+  move. The reversed fingers failed three times to take the white queen from d3 (common opening, wider opening, deeper grip):
+  they meet her and close on past, pushing her about 5 mm sideways. The probable cause and what was tried are written down at
+  `capture.HAND_ONLY`; it needs a tuning session with someone watching.
+- Reverse grab: the fingers come down 100 motor degrees wider open (about 5 mm more on each side) for the queen and the king.
+  This was asked for and is kept, but did not by itself make the queen grip work.
+- Capture: an empty grip is noticed. If the fingers go on closing well past the point where they meet with nothing between
+  them, the gripper opens, rises and reports it, instead of carrying nothing to the basket.
+
 ## 0.2.3 - 2026-12-12
 
-- **Taking a queen or a king:** the fingers come down 100 motor degrees wider open (about 5 mm more on each side) for the
-  reverse grab of these two. With the common opening they did not get around the white queen on d3 and she stayed on her square.
-- **Capture: an empty grip is noticed.** If the fingers go on closing well past the point where they meet with nothing between
-  them, the piece is not being held: the gripper opens, rises and reports it, instead of carrying nothing to the basket.
+- Superseded within the hour by 0.2.4 (first version of the wider opening and the empty-grip check).
 
 ## 0.2.2 - 2026-12-12
 
