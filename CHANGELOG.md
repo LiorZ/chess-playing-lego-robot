@@ -3,7 +3,9 @@
 Release numbers follow MAJOR.MINOR.PATCH. The number lives in the file `VERSION`; every release is a git tag `vX.Y.Z`.
 `deploy.sh` writes the number and the git commit to `VERSION` on the Pi, and the web page shows it under the engine settings.
 
-## Unreleased
+## 0.2.2 - 2026-12-12
+
+Documentation and hardware files only; the programs are the same as in 0.2.0.
 
 - README: says up front that this is a modified design for the Raspberry Pi 3 Model A+ and Build HAT; pictures of the design,
   of what was changed and of the printed parts (`docs/images/`). The designer is credited with links to his pages.
