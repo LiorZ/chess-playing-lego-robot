@@ -6,7 +6,7 @@ Release numbers follow MAJOR.MINOR.PATCH. The number lives in the file `VERSION`
 ## 0.2.1 - 2026-12-12
 
 - MIT licence (`LICENSE`).
-- Credit to the designer of the original robot, 3Lego1Math (Bert Lindeman), in the README and in `hardware/README.md`.
+- Credit to the designer of the original robot, [3Lego1Math](https://rebrickable.com/users/3Lego1Math/mocs/), in the README and in `hardware/README.md`.
 - No change to the programs.
 
 ## 0.2.0 - 2026-12-12
